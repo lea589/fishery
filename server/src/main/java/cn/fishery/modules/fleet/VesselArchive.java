@@ -31,7 +31,7 @@ public class VesselArchive {
 
     record Draft(String number,String name,String ownerId,String portId,String registryId,String type,
                  BigDecimal length,BigDecimal tonnage,BigDecimal power,String operation,String ground,
-                 Set<String> zones,Integer version,String reason){}
+                 Set<String> zones,Map<String,BigDecimal> distances,Integer version,String reason){}
     record Action(Integer version,String action,String portId,String reason){}
     record Export(String keyword,String status,String type,String operation,String port){}
     static final String VALID_ZONE="""
@@ -91,6 +91,11 @@ public class VesselArchive {
         if(d.registryId()==null||db.queryForList("select id from port where id=? for update",Long.class,d.registryId()).isEmpty()||!d.registryId().matches("[1-9][0-9]{0,18}"))
             throw invalid("请选择有效船籍港");
         if(d.zones()==null)throw invalid("请提交核定作业区");
+        if(d.distances()!=null)for(var entry:d.distances().entrySet()){
+            var limit=entry.getValue();
+            if(!d.zones().contains(entry.getKey())||limit!=null&&(limit.signum()<=0||limit.scale()>2||limit.precision()-limit.scale()>11))
+                throw invalid("离岸上限须为正数，最多两位小数");
+        }
         for(String zone:d.zones()){
             if(!db.queryForList("select f.id from fence f where "+VALID_ZONE+" and f.id=? for update",String.class,zone).contains(zone))
                 throw invalid("作业区版本已失效，请重新选择");
@@ -110,7 +115,7 @@ public class VesselArchive {
             facts.put(key,key.endsWith("Id")?value.toString():value);
         }
         facts.put("zones",db.queryForList("""
-            select concat(f.code,' V',f.revision) from vessel_zone z join fence f on f.id=z.fence_id where z.vessel_id=? order by f.id
+            select concat(f.code,' V',f.revision,case when z.max_distance_m is null then '' else concat(' · 离岸上限 ',z.max_distance_m,' 米') end) from vessel_zone z join fence f on f.id=z.fence_id where z.vessel_id=? order by f.id
             """,String.class,id));
         return facts;
     }
@@ -144,7 +149,13 @@ public class VesselArchive {
         String name=text(d.name(),"船名",80),ground=text(d.ground(),"核定渔场",80);
         String reason=create?"新建档案":text(d.reason(),"变更原因",160);
         validate(d,old);
-        if(old!=null && old.number().equals(number)&&old.name().equals(name)&&old.ground().equals(ground)
+        boolean limitChanged=false;
+        if(old!=null&&d.distances()!=null)for(var entry:d.distances().entrySet()){
+            var previous=db.queryForObject("select max(max_distance_m) from vessel_zone where vessel_id=? and fence_id=?",BigDecimal.class,id,entry.getKey());
+            var value=entry.getValue();
+            if(previous==null?value!=null:value==null||previous.compareTo(value)!=0)limitChanged=true;
+        }
+        if(old!=null && !limitChanged && old.number().equals(number)&&old.name().equals(name)&&old.ground().equals(ground)
                 &&old.ownerId().equals(d.ownerId())&&old.registryId().equals(d.registryId())&&old.type().equals(d.type())
                 &&old.operation().equals(d.operation())&&old.length().compareTo(d.length())==0
                 &&old.tonnage().compareTo(d.tonnage())==0&&old.power().compareTo(d.power())==0
@@ -172,6 +183,9 @@ public class VesselArchive {
             insert into vessel_zone(vessel_id,fence_id) select ?,? where not exists
             (select 1 from vessel_zone where vessel_id=? and fence_id=?)
             """,id,zone,id,zone);
+        long savedId=id;
+        if(d.distances()!=null)d.distances().forEach((zone,limit)->
+            db.update("update vessel_zone set max_distance_m=? where vessel_id=? and fence_id=?",limit,savedId,zone));
         return record(user,id,create?"VESSEL_CREATE":"VESSEL_EDIT",before,reason);
     }
 

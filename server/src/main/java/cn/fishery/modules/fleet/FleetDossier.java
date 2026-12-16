@@ -43,7 +43,7 @@ public class FleetDossier {
         data.put("ship",v);
         data.put("manages",manages);
         data.put("zones",rows("select f.id,f.name,f.revision,case when "+VesselArchive.VALID_ZONE+
-                " then '有效' else '失效' end from vessel_zone z join fence f on f.id=z.fence_id where z.vessel_id=?",id));
+                " then '有效' else '失效' end,coalesce(cast(z.max_distance_m as char(20)),'') from vessel_zone z join fence f on f.id=z.fence_id where z.vessel_id=?",id));
         var history=db.query("""
             select h.effective_at,h.status,p.name,h.facts from vessel_history h join port p on p.id=h.port_id
             where h.vessel_id=? order by h.effective_at desc,h.id desc

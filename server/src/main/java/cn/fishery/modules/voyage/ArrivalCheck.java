@@ -18,7 +18,7 @@ class ArrivalCheck {
             select lon,lat,count(*) over() from track_point where voyage_id=? and sampled_at>=? and sampled_at<=?
             order by sampled_at desc,id desc limit 1
             """,(r,i)->new double[]{r.getDouble(1),r.getDouble(2),r.getInt(3)},t.id(),t.departed(),t.arrived());
-        int open=db.queryForObject("select count(*) from alert where voyage_id=? and status not in ('CLOSED','RESOLVED','DISMISSED')",Integer.class,t.id());
+        int open=db.queryForObject("select count(*) from alert where voyage_id=? and (status not in ('CLOSED','RESOLVED','DISMISSED') or (kind='OFFLINE' and recovered_at is null))",Integer.class,t.id());
         if(open>0)issues.add("尚有 "+open+" 条未结告警");
         String track="缺少航迹点";
         if(!points.isEmpty()){

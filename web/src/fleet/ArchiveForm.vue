@@ -9,7 +9,7 @@ const session=useSession()
 const {loadOptions,types,operations,problem}=useFleetDictionary()
 const blank=()=>({number:'',name:'',ownerId:'',portId:'',registryId:'',type:'',operation:'',ground:'',
   length:undefined as number|undefined,tonnage:undefined as number|undefined,power:undefined as number|undefined,
-  zones:[] as string[],version:0})
+  distances:{} as Record<string,number|null>,zones:[] as string[],version:0})
 const draft=ref(blank()),catalog=ref<Catalog>(),record=ref<Dossier>(),action=ref('')
 const open=ref(false),busy=ref(false),error=ref(''),reason=ref(''),target=ref(''),end=ref(''),revoke=ref('')
 const isForm=()=>['CREATE','EDIT'].includes(action.value)
@@ -18,7 +18,7 @@ async function show(kind:string,data?:Dossier,agent=''){
   const request=++seq
   action.value=kind;record.value=data;reason.value=target.value=end.value=error.value=''
   revoke.value=agent
-  draft.value=data?{...data.ship,zones:data.zones.filter(z=>z[3]==='有效').map(z=>z[0])}:blank()
+  draft.value=data?{...data.ship,distances:Object.fromEntries(data.zones.map(z=>[z[0],Number(z[4])||null])),zones:data.zones.filter(z=>z[3]==='有效').map(z=>z[0])}:blank()
   catalog.value=undefined;open.value=true
   try{
     const [opts]=await Promise.all([session.api<Catalog>('/vessels/catalog'),loadOptions()])
@@ -46,7 +46,7 @@ async function save(){
   }
   busy.value=true
   let url='/vessels'+(ship?'/'+ship.id:'')
-  let body:object={...d,reason:reason.value}
+  let body:object={...d,distances:Object.fromEntries(d.zones.map(z=>[z,d.distances[z]??null])),reason:reason.value}
   if(!isForm()){
     const delegate=kind==='DELEGATE'||kind==='REVOKE'
     url+=delegate?'/delegates':'/actions'
@@ -92,6 +92,9 @@ async function save(){
       <label>核定作业区版本（可选）<ElSelect v-model="draft.zones" multiple filterable placeholder="选择有效作业区">
         <ElOption v-for="p in catalog.zones" :key="p.id" :label="p.name+' · '+p.code" :value="p.id"/>
       </ElSelect></label>
+      <label v-for="z in draft.zones" :key="z">{{catalog.zones.find(a=>a.id===z)?.name}} 离岸上限（米）
+        <ElInputNumber :model-value="draft.distances[z]??undefined" @update:model-value="v=>draft.distances[z]=v??null" :precision="2" :min="0.01" placeholder="可选"/>
+      </label>
       <small v-if="!draft.zones.length">未配置有效边界，不可自动核验。保存时会移除已失效的区域关联。</small>
       <small v-if="record?.ship.status==='ACTIVE'">在册船舶修改后须重新核验。</small>
       <small v-if="problem">字典未加载，请重新打开。</small>

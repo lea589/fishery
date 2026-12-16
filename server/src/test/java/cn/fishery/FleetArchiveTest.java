@@ -122,8 +122,9 @@ class FleetArchiveTest extends ApiTestSupport {
     @Test void publishedZonesAndHistoricalVoyage() throws Exception {
         var staff=login("staff");
         db.update("insert into fence(id,code,name,revision,kind,valid_from,valid_to) values(8,'Z','测试区',1,'WORK','2020-01-01',null)");
-        var zoned=FORM.replace("[]","[8]");
+        var zoned=FORM.replace("[]","[8],\"distances\":{\"8\":5000}");
         postFleet(staff,"/1",zoned).andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertEquals(5000,db.queryForObject("select max_distance_m from vessel_zone where vessel_id=1 and fence_id=8",Integer.class));
         db.update("update fence set valid_to='2021-01-01' where id=8");
         postFleet(staff,"",zoned.replace("test-abc","NEW-TEST")).andExpect(status().isBadRequest());
         db.update("insert into voyage(id,vessel_id,port_id,state,voyage_no) values(53,1,1,'CLOSED','OLD')");

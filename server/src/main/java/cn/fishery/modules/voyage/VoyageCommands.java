@@ -172,6 +172,8 @@ public class VoyageCommands {
                 var finding=arrivals.inspect(t);
                 if(!finding.exceptions().isEmpty()&&reason.isBlank())throw bad("存在轨迹、港口或告警异常，请填写核销说明");
                 reason=finding.track()+" · 未结告警 "+finding.alerts()+" 条。"+reason;
+                db.update("update alert set recovered_at=?,version=version+1 where voyage_id=? and kind='OFFLINE' and recovered_at is null",now(),t.id());
+                db.update("update device_binding set end_at=? where vessel_id=? and device_no=? and end_at is null and start_at<?",now(),t.vessel(),"SIM-"+t.id(),now());
                 state=status="CLOSED";
             }
             default -> throw bad("不支持的操作");

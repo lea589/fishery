@@ -8,6 +8,7 @@ export const pages=[
   {path:'/licenses',component:()=>import('./license/Ledger.vue'),meta:{title:'证照台账',group:'基础档案',icon:Postcard,permission:'license:read'}},
   {path:'/voyages',component:()=>import('./voyage/Voyages.vue'),meta:{title:'出海报备',group:'出海审核',icon:Position,permission:'voyage:read'}},
   {path:'/rules',component:()=>import('./compliance/Rules.vue'),meta:{title:'合规规则',group:'出海审核',icon:Checked,permission:'rule:read'}},
+  {path:'/tracking',component:()=>import('./Tracking.vue'),meta:{title:'船位监控',group:'动态监管',icon:Location,permission:'tracking:read'}},
   {path:'/users',component:()=>import('./system/Users.vue'),meta:{title:'用户管理',group:'系统管理',icon:User,permission:'iam:manage'}},
   {path:'/roles',component:()=>import('./system/Roles.vue'),meta:{title:'角色权限',group:'系统管理',icon:Key,permission:'iam:manage'}},
   {path:'/orgs',component:()=>import('./system/Organizations.vue'),meta:{title:'机构管理',group:'系统管理',icon:OfficeBuilding,permission:'directory:org'}},

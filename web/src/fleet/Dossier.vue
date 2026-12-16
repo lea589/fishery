@@ -43,7 +43,7 @@ const states:Record<string,string>={DRAFT:'草稿',PENDING:'待审批',CORRECTIO
         <dt>主机功率</dt><dd>{{ship.power.toFixed(2)}} 千瓦</dd><dt>作业方式</dt><dd>{{label('OPERATION_TYPE',ship.operation)}}</dd>
         <dt>核定渔场</dt><dd>{{ship.ground}}</dd><dt>档案版本</dt><dd>V{{ship.version}}</dd>
       </dl>
-      <p>核定作业区　{{record.zones.map(z=>z[1]+' V'+z[2]+' · '+z[3]).join('、')||'未配置'}}</p>
+      <p>核定作业区　{{record.zones.map(z=>z[1]+' V'+z[2]+' · '+z[3]+(Number(z[4])?' · 离岸上限 '+Number(z[4])+' 米':'')).join('、')||'未配置'}}</p>
       <p v-if="!valid" class="warning">缺少有效边界，作业范围不可自动核验。</p>
       <ElCollapse>
         <ElCollapseItem :title="'档案变更历史（'+record.history.length+'）'">

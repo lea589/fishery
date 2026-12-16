@@ -2,7 +2,7 @@
 
 每个阶段的开发、审查、复测、提交和双仓库推送流程见[项目开发与交付规范](AGENTS.md)。
 
-已实现 M12 登录、角色授权、动态导航、用户管理、个人中心、机构、港口、数据字典、系统参数、登录与操作日志、消息中心、M01 渔船档案与设备台账、M02 船员与任职管理、M03 证照台账与到期提醒、M04 合规规则、M05 出海报备与审批和 M10 监管统计。原型和需求文档位于上级目录。当前工程使用示范船舶数据，不执行真实行政审批。
+已实现 M12 登录、角色授权、动态导航、用户管理、个人中心、机构、港口、数据字典、系统参数、登录与操作日志、消息中心、M01 渔船档案与设备台账、M02 船员与任职管理、M03 证照台账与到期提醒、M04 合规规则、M05 出海报备与审批、M06 船位监控与风险预警和 M10 监管统计。原型和需求文档位于上级目录。当前工程使用示范船舶数据，不执行真实行政审批。
 
 ## 在 IDEA 直接启动
 
@@ -52,7 +52,7 @@ npm run dev
 ## MySQL 辅助启动与初始化
 
 IDEA 日常启动不需要脚本。如需在没有环境变量的终端临时输入密码，可以在根目录运行 .\start-mysql.ps1。该脚本使用 dev 环境。启动前确保端口空闲。
-仅全新开发空库按顺序执行 deploy/01_schema.sql 和 deploy/02_dev_seed.sql。已有库不要重复导入这两个文件。新库和旧库均在目标库运行 deploy/03_account_profile.sql，新增个人联系方式和最近登录时间表。随后执行 deploy/04_role_permissions.sql 补齐详情权限，再执行 deploy/05_directory_permissions.sql 初始化机构和港口权限，执行 deploy/06_dictionaries.sql 创建数据字典并补齐权限，执行 deploy/07_platform.sql 补齐系统参数与登录日志权限，再执行 deploy/08_analytics.sql 授予监管统计权限，接着执行 deploy/09_fleet.sql、deploy/10_crew.sql、deploy/11_license.sql、deploy/12_compliance.sql 和 deploy/13_voyage.sql。MySQL 配置不自动执行任何建表或种子脚本。启动时只读检查数据库名、账号、个人资料、船舶和字典表结构。初始数据包含 staff、west、owner，不包含 admin。
+仅全新开发空库按顺序执行 deploy/01_schema.sql 和 deploy/02_dev_seed.sql。已有库不要重复导入这两个文件。新库和旧库均在目标库运行 deploy/03_account_profile.sql，新增个人联系方式和最近登录时间表。随后执行 deploy/04_role_permissions.sql 补齐详情权限，再执行 deploy/05_directory_permissions.sql 初始化机构和港口权限，执行 deploy/06_dictionaries.sql 创建数据字典并补齐权限，执行 deploy/07_platform.sql 补齐系统参数与登录日志权限，再执行 deploy/08_analytics.sql 授予监管统计权限，接着执行 deploy/09_fleet.sql、deploy/10_crew.sql、deploy/11_license.sql、deploy/12_compliance.sql、deploy/13_voyage.sql 和 deploy/14_tracking.sql。MySQL 配置不自动执行任何建表或种子脚本。启动时只读检查数据库名、账号、个人资料、船舶和字典表结构。初始数据包含 staff、west、owner，不包含 admin。
 
 ## 前端开发与验收范围
 
@@ -210,4 +210,14 @@ dev 未设置 FISH_CREW_KEY 时首次启动在当前用户主目录 .fishery/cre
 
 - GET /api/v1/voyages、/voyages/{id}、/voyages/options 和 /voyages/roster 读取列表、详情、港船选项和指定出港时刻的任职名单，统一使用 /api/v1 前缀。
 - POST /api/v1/voyages 创建草稿，子路径 /{id}/edit、/{id}/submit 和 /{id}/actions 修改、提交与办理。写入提供 Idempotency-Key，更新带 version。相同账号、路径、键、内容 24 小时内复用首次成功结果。提交失败回滚，409 时刷新详情，503 时先检查有效规则和资料服务。
-- 港区暂按 fence.code 与 port.code 相同匹配，按回港时间取有效 Polygon 或 MultiPolygon，核对出港至申报回港的最后一个点。M06 尚未提供自动采集，当前无点须走人工说明。合规规则沿用 M04 教学配置，不能用于真实审批。
+- 港区暂按 fence.code 与 port.code 相同匹配，按回港时间取有效 Polygon 或 MultiPolygon，核对出港至申报回港的最后一个点。M06 提供模拟船位接入，无点仍须走人工说明。合规规则沿用 M04 教学配置，不能用于真实审批。
+
+## M06 船位监控与风险预警
+
+完成 01 至 13 的开发库执行 [14_tracking.sql](deploy/14_tracking.sql)，重启后端并重新登录。「动态监管 → 船位监控」使用本地 SVG 示意图，WGS84 经度在前，北京时间展示，每 10 秒刷新。OWNER 可查看本人或有效代办的船，STAFF 可管理航次监管港内的船。公共教学围栏有独立发布权限，默认授予 STAFF，港区仅可发布管辖港同码边界。重复执行增量不会重新授予已撤销的角色权限。
+
+1. 监管员发布禁区、作业区、港区闭合多边形或海岸折线。版本按编码递增，有效期左闭右开，新版本自动结束上一长期版本，已有截止时间的版本不允许重叠。作业区换版后须在渔船档案重新关联并核验，可逐区填离岸上限（米）。多个有效作业区按并集判定，离岸使用其中已填上限的最大值和最近有效海岸线。缺少必要配置时跳过对应判定。
+2. 通过 M05 确认出港后选择在海航次。T06 可发布默认禁区矩形，再用默认五点路线测试。模拟器绑定 SIM-航次ID，首点立即发送，默认间隔 10 秒，可倍速、暂停、断流和恢复。离开页面、切换航次或回放时停止发送。教学航速和航向固定为 8 节、90 度。
+3. 后端只接收 AT_SEA 航次，按采样时刻匹配设备绑定。POST /api/v1/positions/batch 使用登录态和 CSRF，传 source 与 points（1 至 200 项），每项含 msgNo、deviceNo、sampledAt（带偏移的 ISO 时间）、lon、lat，可选 speedKn、heading。返回 accepted、duplicates、rejected 与逐项 items。来源加消息号唯一，未来点和无法匹配点写入 point_error，同航次同毫秒只接受一个点，乱序仅补历史。
+4. 每 30 秒扫描失联，默认超过 5 分钟触发，系统参数 track.offline_minutes 按港口、全局、默认顺序取值。无点从出港计时。过期点不恢复，核销时活动失联需说明。告警可认领、确认或填写误报原因，信号恢复不自动结案。违规转换留给 M08。
+5. 勾选「包含回港航次」可回看历史。回放按采样顺序每秒一步，支持倍速、拖动和定位告警首点。判定只看采样点，离岸采用局部米制投影，适用于广东近海教学，不供导航。详见 [M06 审查记录](M06-代码审查.md)。
