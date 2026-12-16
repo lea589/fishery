@@ -6,7 +6,7 @@ import {Refresh} from '@element-plus/icons-vue'
 import {useSession} from '../session'
 import {time,usePage} from './access'
 
-const labels={ACCOUNT:'账号通知',ACCESS:'授权变更',SETTING:'参数发布',LICENSE:'证照到期'}
+const labels={ACCOUNT:'账号通知',ACCESS:'授权变更',SETTING:'参数发布',LICENSE:'证照到期',VOYAGE:'航次进度'}
 interface Item {
   id:string;created:string;readAt:string|null;confirmedAt:string|null;canOpen:boolean
   body:{type:keyof typeof labels;title:string;text:string;key:string;scope:string}
@@ -45,7 +45,8 @@ async function confirm(item:Item){
 function details(item:Item){
   open.value=false
   const {type,key,scope}=item.body
-  if(type==='LICENSE')router.push({path:'/licenses',query:{focus:key}})
+  if(type==='VOYAGE')router.push({path:'/voyages',query:{id:key}})
+  else if(type==='LICENSE')router.push({path:'/licenses',query:{focus:key}})
   else if(type==='SETTING')router.push({path:'/settings',query:{key,scope}})
   else showProfile?.()
 }
@@ -98,7 +99,7 @@ onMounted(async()=>{
         <small>{{labels[selected.body.type]}} · {{time(selected.created)}}</small>
         <p>{{selected.body.text}}</p>
         <p v-if="selected.confirmedAt">已于 {{time(selected.confirmedAt)}} 确认知悉</p>
-        <ElButton v-if="selected.canOpen" @click="details(selected)">{{selected.body.type==='LICENSE'?'查看证照':selected.body.type==='SETTING'?'查看参数版本':'查看个人中心'}}</ElButton>
+        <ElButton v-if="selected.canOpen" @click="details(selected)">{{selected.body.type==='VOYAGE'?'查看航次':selected.body.type==='LICENSE'?'查看证照':selected.body.type==='SETTING'?'查看参数版本':'查看个人中心'}}</ElButton>
         <span v-else class="muted">当前无权查看关联详情</span>
         <ElButton v-if="selected.body.type==='ACCESS'&&!selected.confirmedAt" type="primary" :loading="busy" @click="confirm(selected)">确认知悉</ElButton>
       </template>

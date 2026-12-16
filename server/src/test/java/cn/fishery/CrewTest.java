@@ -85,7 +85,7 @@ class CrewTest extends ApiTestSupport {
         documents(DOC);
         send(staff,"/assignments",bind("2025-01-01","2099-01-01")).andExpect(status().isOk());
         var job=db.queryForObject("select id from assignment where crew_id=?",Long.class,id);
-        db.update("insert into voyage_crew values(42,?,'frozen')",id);
+        db.update("insert into voyage_crew(voyage_id,crew_id,snapshot) values(42,?,'frozen')",id);
         send(staff,"/assignments/"+job+"/close","""
             {"end":"2025-01-02T09:00:00","reason":"轮换","version":0}
             """).andExpect(status().isOk());

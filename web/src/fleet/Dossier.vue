@@ -31,7 +31,8 @@ const states:Record<string,string>={DRAFT:'草稿',PENDING:'待审批',CORRECTIO
     <ElButton v-if="can('verify')" type="danger" plain @click="emit('action','CANCEL')">注销</ElButton>
   </div>
   <p>最近核验　{{record.verified||'暂无核验记录'}}　 当前航次　
-    <ElButton v-if="current" type="primary" link @click="tab='voyages'">{{current[0]}} · {{states[current[4]]||current[4]}}</ElButton>
+    <RouterLink v-if="current&&auth.user?.permissions.includes('voyage:read')" :to="{path:'/voyages',query:{keyword:current[0]}}">{{current[0]}} · {{states[current[4]]}}</RouterLink>
+    <ElButton v-else-if="current" type="primary" link @click="tab='voyages'">{{current[0]}} · {{states[current[4]]||current[4]}}</ElButton>
     <span v-else>暂无可见航次</span>
   </p>
   <ElTabs v-model="tab">

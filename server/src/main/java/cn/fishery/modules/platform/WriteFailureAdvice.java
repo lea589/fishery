@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Record a rejected business write after the service transaction has rolled back. */
-@RestControllerAdvice(basePackages={"cn.fishery.modules.platform","cn.fishery.modules.fleet","cn.fishery.modules.crew","cn.fishery.modules.license","cn.fishery.modules.compliance"})
+@RestControllerAdvice(basePackages={"cn.fishery.modules.platform","cn.fishery.modules.fleet","cn.fishery.modules.crew","cn.fishery.modules.license","cn.fishery.modules.compliance","cn.fishery.modules.voyage"})
 @Order(0)
 class WriteFailureAdvice {
     private final AuditService audit;
@@ -29,6 +29,7 @@ class WriteFailureAdvice {
             case 403 -> "FORBIDDEN";
             case 404 -> "NOT_FOUND";
             case 409 -> "STALE_VERSION";
+            case 503 -> "CHECK_UNAVAILABLE";
             case 500 -> "SERVER_ERROR";
             default -> "INVALID_FIELD";
         },reason,null);

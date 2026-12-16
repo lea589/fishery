@@ -14,6 +14,10 @@ const labels:Record<string,string>=login?{LOGIN_OK:'登录成功',LOGIN_FAILED:'
   VESSEL_CREATE:'新增渔船',VESSEL_EDIT:'编辑渔船',VESSEL_VERIFY:'核验入册',VESSEL_DISABLE:'停用渔船',VESSEL_REOPEN:'恢复待核验',
   VESSEL_CANCEL:'注销渔船',VESSEL_TRANSFER:'转港',VESSEL_EXPORT:'导出档案',VESSEL_DELEGATE:'新增代办',VESSEL_REVOKE:'撤销代办',
   EQUIPMENT_CREATE:'登记设备',EQUIPMENT_EDIT:'更新设备',
+  VOYAGE_CREATE:'新建航次',VOYAGE_EDIT:'编辑航次',VOYAGE_PRECHECK:'出海预检',VOYAGE_SUBMIT:'提交报备',
+  VOYAGE_REQUEST_REVIEW:'申请复核',VOYAGE_RECHECK:'复核重算',VOYAGE_RETURN:'退回报备',VOYAGE_APPROVE:'批准报备',
+  VOYAGE_CANCEL:'取消航次',VOYAGE_WITHDRAW:'撤回',VOYAGE_DEPART:'确认出港',VOYAGE_ARRIVE:'回港申报',
+  VOYAGE_CLOSE:'核销航次',VOYAGE_REJECT_ARRIVAL:'退回回港申报',
   RULE_DRAFT:'保存规则草稿',RULE_PUBLISH:'发布规则',RULE_DISABLE:'停用规则',RULE_CHECK:'船舶预检',
   LICENSE_ADD:'录入证照',LICENSE_RENEW:'换证登记',LICENSE_VERIFY:'核验证照',LICENSE_REVOKE:'撤销证照',LICENSE_FILE:'下载证照原件',
   CREW_CREATE:'新增船员',CREW_EDIT:'编辑船员',CREW_CERT:'核验船员证照',CREW_FILE:'下载船员凭证',CREW_REVEAL:'查看完整船员信息',
@@ -23,7 +27,7 @@ const labels:Record<string,string>=login?{LOGIN_OK:'登录成功',LOGIN_FAILED:'
   ITEM_CREATE:'新增字典项',ITEM_EDIT:'编辑字典项',ITEM_DELETE:'删除字典项',
   ORG_CREATE:'新增机构',ORG_EDIT:'编辑机构',ORG_DELETE:'删除机构',
   PORT_CREATE:'新增港口',PORT_EDIT:'编辑港口',PORT_DELETE:'删除港口'}
-const columns:Record<string,string>={duty:'职务',vesselId:'渔船 ID',portId:'登记港 ID',start:'上船时间',kind:'证照类别',number:'船号',owner:'船东',registry:'船籍港',type:'船型',port:'监管港',lengthM:'船长',tonnage:'总吨位',powerKw:'主机功率',status:'状态',operation:'作业方式',ground:'渔场',zones:'作业区',agent:'代办账号 ID',end:'截止时间',quantity:'总数',available:'可用数',category:'类别',expires:'检验到期',verifier:'核验人',proof:'设备凭证',key:'参数键',scope:'适用范围',value:'参数值',unit:'单位',effective:'生效时间',revision:'版本',confirmed:'确认状态',parent:'上级机构',portCode:'港口编码',code:'编码',sort:'排序',count:'记录数',uses:'引用数',login:'账号',name:'名称',org:'机构',enabled:'状态',roles:'角色',ports:'管辖港',permissions:'功能权限',changed:'变更字段'}
+const columns:Record<string,string>={state:'航次状态',auditId:'审核编号',version:'版本',duty:'职务',vesselId:'渔船 ID',portId:'登记港 ID',start:'上船时间',kind:'证照类别',number:'船号',owner:'船东',registry:'船籍港',type:'船型',port:'监管港',lengthM:'船长',tonnage:'总吨位',powerKw:'主机功率',status:'状态',operation:'作业方式',ground:'渔场',zones:'作业区',agent:'代办账号 ID',end:'截止时间',quantity:'总数',available:'可用数',category:'类别',expires:'检验到期',verifier:'核验人',proof:'设备凭证',key:'参数键',scope:'适用范围',value:'参数值',unit:'单位',effective:'生效时间',revision:'版本',confirmed:'确认状态',parent:'上级机构',portCode:'港口编码',code:'编码',sort:'排序',count:'记录数',uses:'引用数',login:'账号',name:'名称',org:'机构',enabled:'状态',roles:'角色',ports:'管辖港',permissions:'功能权限',changed:'变更字段'}
 const {rows,total,page,size,loading,error,load,search,resize}=usePage<Entry>('/access/logs')
 const request=ref(''),failed=ref(''),operator=ref(''),action=ref(''),start=ref(''),end=ref('')
 const selected=ref<Entry>(),open=ref(false)

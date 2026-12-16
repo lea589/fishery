@@ -18,7 +18,7 @@ const groups=computed(()=>{
   for(const item of props.permissions){
     const key=item.code.split(':')[0]
     if(!sections.has(key))sections.set(key,{
-      id:'section-'+key,label:({rule:'合规规则',license:'证照管理',crew:'船员管理',analytics:'监管统计',fleet:'基础档案',iam:'系统管理',directory:'机构与港口',dict:'数据字典',settings:'系统参数'} as Record<string,string>)[key]||key,
+      id:'section-'+key,label:({voyage:'出海报备',rule:'合规规则',license:'证照管理',crew:'船员管理',analytics:'监管统计',fleet:'基础档案',iam:'系统管理',directory:'机构与港口',dict:'数据字典',settings:'系统参数'} as Record<string,string>)[key]||key,
       disabled:locked.value,children:[]
     })
     const reserved=item.code==='iam:manage'

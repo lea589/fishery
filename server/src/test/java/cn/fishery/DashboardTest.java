@@ -34,7 +34,7 @@ class DashboardTest extends ApiTestSupport {
     }
 
     @Test void events() throws Exception {
-        db.update("insert into alert values(1,1,'OFFLINE','2025-01-01'),(2,1,'BOUNDARY','2025-01-02'),(3,1,'OFFLINE','2025-02-01')");
+        db.update("insert into alert(id,voyage_id,kind,first_at) values(1,1,'OFFLINE','2025-01-01'),(2,1,'BOUNDARY','2025-01-02'),(3,1,'OFFLINE','2025-02-01')");
         db.update("""
             insert into incident values(1,1,1,'2025-01-01','2025-01-02','2025-01-02'),
             (2,1,null,'2025-01-02','2025-01-03',null),(3,1,null,'2025-01-31','2025-02-01',null)
@@ -94,7 +94,7 @@ class DashboardTest extends ApiTestSupport {
 
     @Test void futureEventsAreNotActuals() throws Exception {
         var later=java.time.LocalDateTime.of(2025,1,31,13,0);
-        db.update("insert into alert values(9,1,'OFFLINE',?)",later);
+        db.update("insert into alert(id,voyage_id,kind,first_at) values(9,1,'OFFLINE',?)",later);
         db.update("insert into audit_run(id,voyage_id,checked_at,stage,decision) values(9,1,?,'SUBMIT','ALLOW')",later);
         db.update("insert into violation values(9,1,1,null,'A',?,'OPEN')",later);
         var staff=login("staff");

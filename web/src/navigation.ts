@@ -1,4 +1,4 @@
-import {HomeFilled,Ship,User,Key,Document,OfficeBuilding,Location,Collection,Clock,Setting,Bell,DataAnalysis,UserFilled,Postcard,Checked} from '@element-plus/icons-vue'
+import {HomeFilled,Ship,User,Key,Document,OfficeBuilding,Location,Collection,Clock,Setting,Bell,DataAnalysis,UserFilled,Postcard,Checked,Position} from '@element-plus/icons-vue'
 
 export const pages=[
   {path:'/home',component:()=>import('./Overview.vue'),meta:{title:'档案概览',group:'工作台',icon:HomeFilled,permission:'fleet:read'}},
@@ -6,6 +6,7 @@ export const pages=[
   {path:'/fleet',component:()=>import('./Fleet.vue'),meta:{title:'渔船档案',group:'基础档案',icon:Ship,permission:'fleet:read'}},
   {path:'/crew',component:()=>import('./crew/Crew.vue'),meta:{title:'船员管理',group:'基础档案',icon:UserFilled,permission:'crew:read'}},
   {path:'/licenses',component:()=>import('./license/Ledger.vue'),meta:{title:'证照台账',group:'基础档案',icon:Postcard,permission:'license:read'}},
+  {path:'/voyages',component:()=>import('./voyage/Voyages.vue'),meta:{title:'出海报备',group:'出海审核',icon:Position,permission:'voyage:read'}},
   {path:'/rules',component:()=>import('./compliance/Rules.vue'),meta:{title:'合规规则',group:'出海审核',icon:Checked,permission:'rule:read'}},
   {path:'/users',component:()=>import('./system/Users.vue'),meta:{title:'用户管理',group:'系统管理',icon:User,permission:'iam:manage'}},
   {path:'/roles',component:()=>import('./system/Roles.vue'),meta:{title:'角色权限',group:'系统管理',icon:Key,permission:'iam:manage'}},

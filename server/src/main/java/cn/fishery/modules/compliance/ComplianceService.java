@@ -30,14 +30,25 @@ public class ComplianceService {
     // M05 supplies the locked voyage, selected roster facts and expected or actual departure.
     @Transactional(propagation=Propagation.MANDATORY)
     public Receipt record(long voyage,Long declaration,String stage,String ship,int version,LocalDateTime departure,Facts facts){
-        if(!Set.of("PRECHECK","SUBMIT","APPROVE","DEPART").contains(stage)
+        return record(voyage,declaration,stage,ship,version,departure,facts,Map.of(),true);
+    }
+    @Transactional(propagation=Propagation.MANDATORY)
+    public Receipt record(long voyage,Long declaration,String stage,String ship,int version,LocalDateTime departure,
+                          Facts facts,Map<String,Object> manifest,boolean consistent){
+        if(!Set.of("PRECHECK","SUBMIT","APPROVE","DEPART","RECHECK").contains(stage)
                 ||declaration==null&&!stage.equals("PRECHECK"))throw RuleCatalog.bad("审核阶段或申请修订号无效");
         rules.lock();
         var db=rules.db;
         Integer revision=declaration==null?null:db.queryForObject(
                 "select revision from declaration where id=? and voyage_id=? for update",Integer.class,declaration,voyage);
         var snapshot=evaluate(ship,version,departure,facts);
+        if(!consistent&&"ALLOW".equals(snapshot.report().decision())){
+            snapshot=new Snapshot(ship,version,departure,snapshot.checked(),snapshot.ruleSet(),facts,
+                    new Report("LIMIT",snapshot.report().hits()));
+        }
         var input=new LinkedHashMap<String,Object>();
+        input.put("manifest",manifest);
+        input.put("consistent",consistent);
         input.put("revision",revision);
         input.put("snapshot",snapshot);
         db.update("""

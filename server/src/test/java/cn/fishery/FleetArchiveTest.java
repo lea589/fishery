@@ -121,7 +121,7 @@ class FleetArchiveTest extends ApiTestSupport {
 
     @Test void publishedZonesAndHistoricalVoyage() throws Exception {
         var staff=login("staff");
-        db.update("insert into fence values(8,'Z','测试区',1,'WORK','2020-01-01',null)");
+        db.update("insert into fence(id,code,name,revision,kind,valid_from,valid_to) values(8,'Z','测试区',1,'WORK','2020-01-01',null)");
         var zoned=FORM.replace("[]","[8]");
         postFleet(staff,"/1",zoned).andExpect(status().isOk());
         db.update("update fence set valid_to='2021-01-01' where id=8");

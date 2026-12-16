@@ -10,8 +10,8 @@ import static cn.fishery.modules.compliance.RuleEngine.*;
 import static cn.fishery.modules.compliance.RuleEngine.Field.*;
 
 @Component
-class VesselFacts {
-    record Ship(long id,String name,String type,BigDecimal tons,BigDecimal power,String operation,int version){}
+public class VesselFacts {
+    public record Ship(long id,String name,String type,BigDecimal tons,BigDecimal power,String operation,int version){}
     record Member(long id,String duty,long assignment,int version){}
     record Doc(long id,String kind,int revision,String status,LocalDate end,String scope){}
     private final JdbcTemplate db;
@@ -38,6 +38,9 @@ class VesselFacts {
         return selected;
     }
     Facts collect(Ship s,LocalDateTime at){
+        return collect(s,at,null);
+    }
+    public Facts collect(Ship s,LocalDateTime at,Set<Long> selected){
         var day=at.toLocalDate();
         var values=new EnumMap<Field,Integer>(Field.class);
         var sources=new ArrayList<String>();
@@ -48,6 +51,7 @@ class VesselFacts {
             select crew_id,duty,id,version from assignment where vessel_id=? and start_at<=?
             and (end_at is null or end_at>?) order by crew_id
             """,(r,i)->new Member(r.getLong(1),r.getString(2),r.getLong(3),r.getInt(4)),s.id(),at,at);
+        if(selected!=null)members.removeIf(m->!selected.contains(m.id()));
         values.put(crew,members.size());
         for(var f:List.of(captain,engineer,unfit,uninsured,life,fire,radio,navigation))values.put(f,0);
         for(var m:members){

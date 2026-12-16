@@ -204,9 +204,9 @@ CREATE TABLE vessel_history(id BIGINT AUTO_INCREMENT PRIMARY KEY,vessel_id BIGIN
 CREATE TABLE assignment(id BIGINT AUTO_INCREMENT PRIMARY KEY,version INT DEFAULT 0,duty VARCHAR(48),vessel_id BIGINT,crew_id BIGINT,start_at DATETIME,end_at DATETIME);
 CREATE TABLE certificate(id BIGINT AUTO_INCREMENT PRIMARY KEY,version INT DEFAULT 0,serial_no VARCHAR(80),issuer VARCHAR(120),scope_json TEXT,file_id BIGINT,kind VARCHAR(48),vessel_id BIGINT,crew_id BIGINT,revision INT,
  valid_from DATE, expires_on DATE,status VARCHAR(24),verified_at DATETIME,created_at DATETIME DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE voyage(id BIGINT PRIMARY KEY,vessel_id BIGINT,port_id BIGINT,state VARCHAR(24),applicant_id BIGINT,plan_start DATETIME,plan_end DATETIME,voyage_no VARCHAR(40));
+CREATE TABLE voyage(id BIGINT AUTO_INCREMENT PRIMARY KEY,version INT DEFAULT 0,plan TEXT,depart_port_id BIGINT,return_port_id BIGINT,actual_port_id BIGINT,departed_at DATETIME,arrived_at DATETIME,vessel_id BIGINT,port_id BIGINT,state VARCHAR(24),applicant_id BIGINT,plan_start DATETIME,plan_end DATETIME,voyage_no VARCHAR(40));
 CREATE TABLE audit_run(id BIGINT AUTO_INCREMENT PRIMARY KEY,declaration_id BIGINT,rule_set VARCHAR(64),facts TEXT,voyage_id BIGINT,checked_at DATETIME,stage VARCHAR(24),decision VARCHAR(24));
-CREATE TABLE alert(id BIGINT PRIMARY KEY,voyage_id BIGINT,kind VARCHAR(32),first_at DATETIME);
+CREATE TABLE alert(status VARCHAR(24),id BIGINT PRIMARY KEY,voyage_id BIGINT,kind VARCHAR(32),first_at DATETIME);
 CREATE TABLE incident(id BIGINT PRIMARY KEY,vessel_id BIGINT,alert_id BIGINT,reported_at DATETIME,deadline DATETIME,responded_at DATETIME);
 CREATE TABLE violation(id BIGINT PRIMARY KEY,vessel_id BIGINT,voyage_id BIGINT,alert_id BIGINT,kind VARCHAR(48),happened_at DATETIME,status VARCHAR(24));
 
@@ -214,8 +214,8 @@ CREATE TABLE crew(id BIGINT AUTO_INCREMENT PRIMARY KEY,name VARCHAR(64),doc_type
  doc_cipher VARCHAR(512),phone_cipher VARCHAR(512),version INT DEFAULT 0,UNIQUE(doc_type,doc_digest));
 CREATE TABLE crew_register(crew_id BIGINT PRIMARY KEY,port_id BIGINT);
 CREATE TABLE crew_document(attachment_id BIGINT PRIMARY KEY,content BLOB);
-CREATE TABLE voyage_crew(voyage_id BIGINT,crew_id BIGINT,snapshot TEXT);
-CREATE TABLE fence(id BIGINT PRIMARY KEY,code VARCHAR(48),name VARCHAR(96),revision INT,kind VARCHAR(32),valid_from DATETIME,valid_to DATETIME);
+CREATE TABLE voyage_crew(duty VARCHAR(48),voyage_id BIGINT,crew_id BIGINT,snapshot TEXT);
+CREATE TABLE fence(geojson TEXT,id BIGINT PRIMARY KEY,code VARCHAR(48),name VARCHAR(96),revision INT,kind VARCHAR(32),valid_from DATETIME,valid_to DATETIME);
 CREATE TABLE vessel_zone(vessel_id BIGINT,fence_id BIGINT,PRIMARY KEY(vessel_id,fence_id));
 CREATE TABLE attachment(id BIGINT AUTO_INCREMENT PRIMARY KEY,object_key VARCHAR(255) UNIQUE,file_name VARCHAR(255),sha256 VARCHAR(64),uploader_id BIGINT);
 CREATE TABLE equipment_document(attachment_id BIGINT PRIMARY KEY,content BLOB);
@@ -230,4 +230,7 @@ CREATE TABLE weather(id BIGINT PRIMARY KEY,source_no VARCHAR(64),revision INT,st
 CREATE TABLE weather_target(weather_id BIGINT,vessel_id BIGINT);
 CREATE TABLE rectification(id BIGINT PRIMARY KEY,vessel_id BIGINT,closed_at DATETIME,status VARCHAR(24));
 CREATE TABLE audit_hit(audit_id BIGINT,rule_id BIGINT,outcome VARCHAR(24),evidence TEXT);
-CREATE TABLE declaration(id BIGINT PRIMARY KEY,voyage_id BIGINT,revision INT);
+CREATE TABLE declaration(id BIGINT AUTO_INCREMENT PRIMARY KEY,voyage_id BIGINT,revision INT,form_json TEXT,submitted_at DATETIME,status VARCHAR(24),version INT DEFAULT 0,unique(voyage_id,revision));
+CREATE TABLE voyage_event(id BIGINT AUTO_INCREMENT PRIMARY KEY,voyage_id BIGINT,actor_id BIGINT,action VARCHAR(32),old_state VARCHAR(24),new_state VARCHAR(24),reason VARCHAR(255),audit_id BIGINT,created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE request_record(user_id BIGINT,route VARCHAR(160),token VARCHAR(96),digest VARCHAR(64),response TEXT,expires_at DATETIME,PRIMARY KEY(user_id,route,token));
+CREATE TABLE track_point(id BIGINT AUTO_INCREMENT PRIMARY KEY,voyage_id BIGINT,sampled_at DATETIME,lon DECIMAL(10,7),lat DECIMAL(10,7));

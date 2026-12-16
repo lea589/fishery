@@ -72,7 +72,7 @@ class ComplianceTest extends ApiTestSupport {
         var first=save(draft("R-001","inspection",1));
         var second=save(draft("R-003","crew",5).replace("DENY","LIMIT"));
         for(long id:List.of(first,second))send("/"+id+"/publish",reason).andExpect(status().isOk());
-        db.update("insert into declaration values(1,11,3)");
+        db.update("insert into declaration(id,voyage_id,revision) values(1,11,3)");
         db.update("insert into certificate(vessel_id,kind,status,revision,verified_at,valid_from,expires_on) values(1,'INSPECTION','VERIFIED',1,current_timestamp,?,?)",
             departure.minusYears(1).toLocalDate(),departure.minusDays(1).toLocalDate());
         String body=json.writeValueAsString(Map.of("vessel",1,"departure",departure));
