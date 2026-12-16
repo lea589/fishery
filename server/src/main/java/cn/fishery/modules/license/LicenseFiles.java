@@ -47,6 +47,20 @@ public class LicenseFiles {
         db.update("insert into crew_document(attachment_id,content) values(?,?)",file,bytes);
         return file;
     }
+    public static List<String> mismatches(Scope scope,String duty,BigDecimal tonnage,BigDecimal power,String operation){
+        List<String> errors=new ArrayList<>();
+        if(scope==null){errors.add("证书未登记适任范围");return errors;}
+        if(!duty.equals(scope.duty()))errors.add("证书职务为"+scope.duty()+"，不匹配"+duty);
+        // Prototype teaching tiers, not a regulatory determination.
+        int tier=duty.equals("普通船员")?5:tonnage.compareTo(BigDecimal.valueOf(150))>=0?1:
+                tonnage.compareTo(BigDecimal.valueOf(80))>=0?2:3;
+        int level=scope.grade()==null?-1:GRADES.indexOf(scope.grade());
+        if(level<0||level>tier)errors.add("证书等级不足，教学规则要求"+GRADES.get(tier)+"及以上");
+        if(scope.tonnage()==null||scope.tonnage().compareTo(tonnage)<0)errors.add("总吨位 "+tonnage+" 超出证书范围");
+        if(scope.power()==null||scope.power().compareTo(power)<0)errors.add("功率 "+power+" 千瓦超出证书范围");
+        if(scope.operations()==null||!scope.operations().contains(operation))errors.add("作业方式不含"+operation);
+        return errors;
+    }
     public void validate(Scope s){
         if(s==null||s.duty()==null||s.grade()==null||!DUTIES.contains(s.duty())||!GRADES.contains(s.grade()))
             throw invalid("请选择证书职务和等级");

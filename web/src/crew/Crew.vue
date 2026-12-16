@@ -2,6 +2,7 @@
 import {computed,onMounted,ref} from 'vue'
 import {ElButton,ElInput,ElSelect,ElOption,ElDrawer,ElMessage,ElTag} from 'element-plus'
 import {Search,Plus,Download} from '@element-plus/icons-vue'
+import {useRoute} from 'vue-router'
 import {useSession} from '../session'
 import Pager from '../system/Pager.vue'
 import {download} from '../fleet/types'
@@ -12,7 +13,7 @@ const auth=useSession()
 const can=(key:string)=>auth.user?.permissions.includes('crew:'+key)
 const options=ref<Options>(),editor=ref<InstanceType<typeof CrewForm>>(),detail=ref<RecordData>()
 const open=ref(false),loading=ref(false),exporting=ref(false),error=ref('')
-const name=ref(''),number=ref(''),vessel=ref(''),page=ref(1),size=ref(10),total=ref(0),rows=ref<Member[]>([])
+const name=ref(''),number=ref(''),vessel=ref(String(useRoute().query.vessel||'')),page=ref(1),size=ref(10),total=ref(0),rows=ref<Member[]>([])
 const member=computed(()=>detail.value?.member)
 let filters={name:'',number:'',vessel:null as string|null},seq=0,detailSeq=0
 async function load(next=1):Promise<void>{
@@ -55,7 +56,7 @@ async function getFile(c:Certificate){
     download(data.name,new Blob([Uint8Array.from(atob(data.content),x=>x.charCodeAt(0))]))
   }catch(e){ElMessage.error((e as Error).message)}
 }
-onMounted(()=>load())
+onMounted(search)
 </script>
 <template>
 <main class="fleet">

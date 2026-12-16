@@ -19,7 +19,7 @@ class DashboardTest extends ApiTestSupport {
 
     @Test void firstSubmitBeforeDateFilter() throws Exception {
         db.update("""
-            insert into audit_run values(1,1,'2025-01-01','PRECHECK','DENY'),(2,1,'2025-01-01','SUBMIT','ERROR'),
+            insert into audit_run(id,voyage_id,checked_at,stage,decision) values(1,1,'2025-01-01','PRECHECK','DENY'),(2,1,'2025-01-01','SUBMIT','ERROR'),
             (3,1,'2025-01-01','SUBMIT','ALLOW'),(4,2,'2025-01-02','SUBMIT','DENY'),(5,2,'2025-01-03','SUBMIT','ALLOW'),
             (6,3,'2024-12-31','SUBMIT','DENY'),(7,3,'2025-01-02','SUBMIT','ALLOW'),(8,4,'2025-01-01','SUBMIT','ALLOW')
             """);
@@ -95,7 +95,7 @@ class DashboardTest extends ApiTestSupport {
     @Test void futureEventsAreNotActuals() throws Exception {
         var later=java.time.LocalDateTime.of(2025,1,31,13,0);
         db.update("insert into alert values(9,1,'OFFLINE',?)",later);
-        db.update("insert into audit_run values(9,1,?,'SUBMIT','ALLOW')",later);
+        db.update("insert into audit_run(id,voyage_id,checked_at,stage,decision) values(9,1,?,'SUBMIT','ALLOW')",later);
         db.update("insert into violation values(9,1,1,null,'A',?,'OPEN')",later);
         var staff=login("staff");
         mvc.perform(get(URL+"&cutoff=2025-01-31T12:00:00").session(staff))

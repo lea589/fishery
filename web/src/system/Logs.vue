@@ -14,6 +14,7 @@ const labels:Record<string,string>=login?{LOGIN_OK:'登录成功',LOGIN_FAILED:'
   VESSEL_CREATE:'新增渔船',VESSEL_EDIT:'编辑渔船',VESSEL_VERIFY:'核验入册',VESSEL_DISABLE:'停用渔船',VESSEL_REOPEN:'恢复待核验',
   VESSEL_CANCEL:'注销渔船',VESSEL_TRANSFER:'转港',VESSEL_EXPORT:'导出档案',VESSEL_DELEGATE:'新增代办',VESSEL_REVOKE:'撤销代办',
   EQUIPMENT_CREATE:'登记设备',EQUIPMENT_EDIT:'更新设备',
+  RULE_DRAFT:'保存规则草稿',RULE_PUBLISH:'发布规则',RULE_DISABLE:'停用规则',RULE_CHECK:'船舶预检',
   LICENSE_ADD:'录入证照',LICENSE_RENEW:'换证登记',LICENSE_VERIFY:'核验证照',LICENSE_REVOKE:'撤销证照',LICENSE_FILE:'下载证照原件',
   CREW_CREATE:'新增船员',CREW_EDIT:'编辑船员',CREW_CERT:'核验船员证照',CREW_FILE:'下载船员凭证',CREW_REVEAL:'查看完整船员信息',
   CREW_BIND:'船员上船',CREW_CLOSE:'船员下船',CREW_EXPORT:'导出船员列表',

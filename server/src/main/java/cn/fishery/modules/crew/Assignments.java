@@ -45,16 +45,7 @@ public class Assignments {
             }
             if(kind.equals("INSURANCE"))continue;
             var scope=doc.scope();
-            if(scope==null){errors.add("证书未登记适任范围");continue;}
-            if(!b.duty().equals(scope.duty()))errors.add("证书职务为"+scope.duty()+"，不匹配"+b.duty());
-            // Prototype teaching tiers, not a regulatory determination.
-            int tier=b.duty().equals("普通船员")?5:ship.tonnage().compareTo(BigDecimal.valueOf(150))>=0?1:
-                    ship.tonnage().compareTo(BigDecimal.valueOf(80))>=0?2:3;
-            int level=scope.grade()==null?-1:CrewCertificates.GRADES.indexOf(scope.grade());
-            if(level<0||level>tier)errors.add("证书等级不足，教学规则要求"+CrewCertificates.GRADES.get(tier)+"及以上");
-            if(scope.tonnage()==null||scope.tonnage().compareTo(ship.tonnage())<0)errors.add("总吨位 "+ship.tonnage()+" 超出证书范围");
-            if(scope.power()==null||scope.power().compareTo(ship.power())<0)errors.add("功率 "+ship.power()+" 千瓦超出证书范围");
-            if(scope.operations()==null||!scope.operations().contains(ship.operation()))errors.add("作业方式不含"+ship.operation());
+            errors.addAll(cn.fishery.modules.license.LicenseFiles.mismatches(scope,b.duty(),ship.tonnage(),ship.power(),ship.operation()));
         }
         if(!errors.isEmpty())throw invalid(String.join("；",errors));
     }

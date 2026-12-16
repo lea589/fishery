@@ -92,7 +92,11 @@ async function init(){
     if(focus.value){
       await search({focus:focus.value})
       if(rows.value.length)show(rows.value[0])
-    }else await query()
+    }else{
+      subject.value=String(route.query.subject||'')
+      kind.value=String(route.query.kind||'')
+      await query()
+    }
   }catch(e){error.value=(e as Error).message}
 }
 onMounted(init)
