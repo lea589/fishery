@@ -1,0 +1,74 @@
+/* 在 Element Plus 后加载。仅在 html 添加 fishery-ui 后启用。 */
+html.fishery-ui {
+  --fish-navy: #0f253d;
+  --fish-brand: #1677ff;
+  --fish-accent: #089e9a;
+  --fish-action: #115bc3;
+  --fish-canvas: #f4f7fa;
+  --fish-panel: #ffffff;
+  --fish-line: #d7e1ea;
+  --fish-ink: #172d44;
+  --fish-muted: #51657a;
+  --fish-ok: #087646;
+  --fish-ok-bg: #e4f7ed;
+  --fish-warn: #914700;
+  --fish-warn-bg: #fff2d9;
+  --fish-risk: #b22436;
+  --fish-risk-bg: #fff0f1;
+  --fish-focus: #115bc3;
+  --fish-gap: 16px;
+  --fish-radius: 8px;
+  --fish-font: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  --el-font-family: var(--fish-font);
+  --el-color-primary: var(--fish-action);
+  --el-color-primary-light-3: #124fa3;
+  --el-color-primary-light-5: #80ace5;
+  --el-color-primary-light-7: #b5d2f5;
+  --el-color-primary-light-8: #d4e6fb;
+  --el-color-primary-light-9: #eaf3ff;
+  --el-color-primary-dark-2: #0b428e;
+  --el-text-color-primary: var(--fish-ink);
+  --el-text-color-regular: #34485e;
+  --el-text-color-secondary: var(--fish-muted);
+  --el-bg-color-page: var(--fish-canvas);
+  --el-border-color: var(--fish-line);
+}
+html.fishery-ui body {
+  background: var(--fish-canvas);
+  color: var(--fish-ink);
+  font: 14px/1.6 var(--fish-font);
+}
+.fishery-ui [data-fishery-screen="dark"] {
+  --fish-canvas: #0b1c31;
+  --fish-panel: #112c45;
+  --fish-ink: #edf6ff;
+  --fish-muted: #b3ccdf;
+  --fish-line: #38546e;
+  --fish-focus: #84ceff;
+  --fish-brand: #79b5ff;
+  --fish-accent: #50dbca;
+  --fish-ok: #75eab2;
+  --fish-ok-bg: #133d38;
+  --fish-warn: #ffd278;
+  --fish-warn-bg: #49371b;
+  --fish-risk: #ffb4b9;
+  --fish-risk-bg: #502336;
+  color: var(--fish-ink);
+  background: var(--fish-canvas);
+}
+.fishery-ui :focus-visible { outline: 2px solid var(--fish-focus); outline-offset: 3px; }
+.fishery-ui .fish-number { font-variant-numeric: tabular-nums; }
+.fishery-ui .fish-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fish-muted);
+  background: var(--fish-canvas);
+}
+.fishery-ui .fish-status[data-decision="ALLOW"] { color: var(--fish-ok); background: var(--fish-ok-bg); }
+.fishery-ui .fish-status[data-decision="LIMIT"] { color: var(--fish-warn); background: var(--fish-warn-bg); }
+.fishery-ui .fish-status[data-decision="DENY"] { color: var(--fish-risk); background: var(--fish-risk-bg); }

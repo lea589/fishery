@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="海渔通">
+  <defs>
+    <linearGradient id="sea" x2=".75" y2="1">
+      <stop stop-color="#1266a2"/>
+      <stop offset=".62" stop-color="#073866"/>
+      <stop offset="1" stop-color="#08274e"/>
+    </linearGradient>
+    <linearGradient id="tide" x2="1" y2=".3">
+      <stop stop-color="#18c6f1"/>
+      <stop offset="1" stop-color="#48f0c2"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#sea)"/>
+  <circle cx="17.5" cy="18" r="6" fill="#ffcb69"/>
+  <path fill="#fff" d="M36 7C33 16 33 26 36 36Q24 33 10 40Q27 25 36 7Z"/>
+  <path fill="#56eee0" d="M40 15Q50 24 54 35Q48 38 41 37Q38 26 40 15Z"/>
+  <path fill="url(#tide)" d="M6 47Q18 36 34 41Q46 45 59 38C53 48 44 52 31 48Q17 43 6 47Z"/>
+  <path fill="white" d="M13 50C23 47 32 55 44 53Q26 61 13 50Z"/>
+</svg>

@@ -1,0 +1,16 @@
+spring:
+  datasource:
+    url: "${FISH_DB_URL}"
+    username: "${FISH_DB_USER}"
+    password: "${FISH_DB_PASSWORD}"
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+server:
+  servlet:
+    session:
+      cookie:
+        secure: true
+        name: FISHERY_PROD_SESSION
+  error:
+    include-message: never
+    include-stacktrace: never

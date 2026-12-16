@@ -1,0 +1,12 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Fishery-dev" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot">
+    <module name="fishery" />
+    <option name="SPRING_BOOT_MAIN_CLASS" value="cn.fishery.FisheryApplication" />
+    <envs>
+      <env name="SPRING_PROFILES_ACTIVE" value="dev" />
+    </envs>
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>
