@@ -1,0 +1,68 @@
+name: fishery-m09
+services:
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.25
+    command: etcd --advertise-client-urls=http://etcd:2379 --listen-client-urls=http://0.0.0.0:2379 --data-dir=/etcd
+    environment:
+      ETCD_AUTO_COMPACTION_MODE: revision
+      ETCD_AUTO_COMPACTION_RETENTION: "1000"
+      ETCD_QUOTA_BACKEND_BYTES: "4294967296"
+    volumes: [etcd-data:/etcd]
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+  minio:
+    image: milvusdb/minio:RELEASE.2024-12-18T13-15-44Z
+    command: minio server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${M09_USER:?Run start-m09.ps1}
+      MINIO_ROOT_PASSWORD: ${M09_SECRET:?Run start-m09.ps1}
+    ports: ["127.0.0.1:19000:9000", "127.0.0.1:19001:9001"]
+    volumes: [minio-data:/data]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+  milvus:
+    image: milvusdb/milvus:v2.6.27
+    command: ["milvus", "run", "standalone"]
+    environment:
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: minio:9000
+      MINIO_ACCESS_KEY_ID: ${M09_USER:?Run start-m09.ps1}
+      MINIO_SECRET_ACCESS_KEY: ${M09_SECRET:?Run start-m09.ps1}
+      MINIO_BUCKET_NAME: fishery-index
+    depends_on:
+      etcd: {condition: service_healthy}
+      minio: {condition: service_healthy}
+    ports: ["127.0.0.1:19530:19530"]
+    volumes: [milvus-data:/var/lib/milvus]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    environment:
+      REDIS_PASSWORD: ${M09_REDIS:?Run start-m09.ps1}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    volumes: [redis-data:/data]
+    ports: ["127.0.0.1:16379:6379"]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+volumes:
+  etcd-data:
+  minio-data:
+  milvus-data:
+  redis-data:

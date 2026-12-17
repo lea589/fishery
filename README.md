@@ -15,7 +15,7 @@ JDK 17、Maven 3.9、Node 24。打开 fishery 目录，导入 server/pom.xml，�
 
 每次只选一种环境。旧 mysql 名称作为 dev 的兼容别名。配置位于 server/src/main/resources/application.yml 与 application-{dev,prod}.yml。dev 和 prod 正常启动后应看到 MySQL ready 及数据库名称。未提供必填项时启动失败并提示变量名。默认监听 127.0.0.1:18080，可通过 FISH_BIND_ADDRESS、SERVER_PORT 调整。
 
-公共配置预留 REDIS_HOST、REDIS_PORT、REDIS_PASSWORD、MINIO_ENDPOINT、MINIO_ACCESS_KEY、MINIO_SECRET_KEY、MILVUS_HOST、MILVUS_PORT、AI_BASE_URL、AI_API_KEY、AI_MODEL。当前未集成相应 SDK，不填写也能启动。密钥只在后端环境中提供，不放进前端、共享配置或版本库。
+M09-A 已接入 Spring AI 和中间件客户端，按需启用。配置及验证见 [M09-A 基础环境](#m09-a-基础环境)。密钥只在后端环境中提供。
 
 ## 命令行启动
 
@@ -247,3 +247,40 @@ dev 未设置 FISH_CREW_KEY 时首次启动在当前用户主目录 .fishery/cre
 2. 查看记分流水。按北京时间发生年度汇总，达到 12 分触发站内提醒。撤销需填写原因，原年度追加负分并保留原记录。R-007 预检使用冲销后的年度分数。
 3. 独立下发整改或关联有效违规，填写隐患、要求和期限。责任人为当前船东，变更船东时同步转交未结任务。船东或有权限的有效代办人确认后可保存草稿，正式提交须提供措施、完成时间和证明。附件单份最多 3 MB，存放在数据库。
 4. 监管员填写复查意见后退回或销号，退回后重新提交证明。每分钟扫描逾期任务。未销号任务跨年继续计入 R-011。销号不减分，撤销违规不会自动销号。详见 [M08 代码审查](M08-代码审查.md)。
+
+## M09-A 基础环境
+
+[技术设计与分阶段验收](M09-技术设计.md) · [代码审查](M09-代码审查.md)
+
+使用 Docker Desktop 的 Linux 容器和 Compose v2 或以上版本。在仓库根目录执行以下命令。脚本只管理 fishery-m09 项目，不包含 MySQL、后端或前端。首次启动需要下载镜像，出现网络中断时可重试同一命令。
+
+~~~powershell
+./deploy/start-m09.ps1
+./deploy/start-m09.ps1 status
+~~~
+
+首次启动在当前用户目录生成 `.fishery/m09.properties`，包含本地 MinIO 和 Redis 随机凭据。请保管此文件，后端 dev 配置自动读取。先启动容器再启动 IDEA 中的后端。执行 `./deploy/start-m09.ps1 stop` 可停止容器并保留命名卷。MinIO 控制台在 http://127.0.0.1:19001 ，本地账号和密码分别对应 M09_USER 和 M09_SECRET。Milvus 和业务文档分桶存放。此配置仅用于本机开发，所有宿主机端口绑定回环地址，etcd 不发布端口，Milvus 不向公网开放。
+
+|服务|开发默认值|外部部署可覆盖变量|
+|---|---|---|
+|Redis|127.0.0.1，16379|REDIS_HOST、REDIS_PORT、REDIS_PASSWORD|
+|MinIO|http://127.0.0.1:19000 ，fishery-documents|MINIO_ENDPOINT、MINIO_ACCESS_KEY、MINIO_SECRET_KEY、MINIO_BUCKET|
+|Milvus|127.0.0.1，19530|MILVUS_HOST、MILVUS_PORT|
+|DeepSeek|deepseek-flash|DEEPSEEK_API_KEY、DEEPSEEK_MODEL|
+|百炼|text-embedding-v4，1024 维，gte-rerank-v2|DASHSCOPE_API_KEY、DASHSCOPE_BASE_URL|
+|MinerU|官方 API v4|MINERU_API_TOKEN|
+
+在线服务使用 Windows 用户或系统环境变量。百炼默认使用北京兼容域名，若控制台提供工作空间专属地址，DASHSCOPE_BASE_URL 填对应的 HTTPS 根地址，不带路径。改动环境变量后重启终端和 IDEA。缺少密钥时不主动请求在线服务。开发脚本不创建在线账号、不写入系统变量。prod 不读取本机 m09.properties。
+
+在 server 目录运行 `mvn test` 执行常规回归及接口模拟测试。以下命令按需单独执行，使用 dev 客户端配置，不启动业务模块或数据库。在线测试会调用真实 API，可能产生费用。MinerU 查询需提供本人已创建且仍有效的 MINERU_TEST_TASK_ID，不会上传新文件。
+
+~~~powershell
+mvn test "-Dtest=KnowledgeServicesIT#redis+minio+milvus"
+mvn test "-Dtest=KnowledgeServicesIT#deepseek"
+mvn test "-Dtest=KnowledgeServicesIT#embedding+rerank"
+mvn test "-Dtest=KnowledgeServicesIT#mineru"
+~~~
+
+Redis 测试写入随机键，设置 30 秒过期并在读取后删除。MinIO 列举桶，Milvus 列举集合。真实服务测试与常规测试分开统计。此阶段尚无问答页面和真实法规数据。
+
+参考 [Spring AI RAG](https://docs.spring.io/spring-ai/reference/api/retrieval-augmented-generation.html)、[Milvus 混合检索](https://milvus.io/docs/multi-vector-search.md)、[DeepSeek 模型](https://api-docs.deepseek.com/quick_start/pricing/)、[百炼向量和重排序](https://help.aliyun.com/zh/model-studio/embedding-rerank-model) 和 [MinerU 接口](https://mineru.net/doc/docs/)。

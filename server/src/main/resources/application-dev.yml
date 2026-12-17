@@ -1,4 +1,6 @@
 spring:
+  config:
+    import: "optional:file:${user.home}/.fishery/m09.properties"
   datasource:
     url: "${FISH_DB_URL:jdbc:mysql://localhost:3306/fishery_dev?characterEncoding=UTF-8&connectionTimeZone=%2B08:00&forceConnectionTimeZoneToSession=true}"
     username: "${FISH_DB_USER:root}"
