@@ -15,6 +15,33 @@ import org.springframework.stereotype.Component;
 @Component
 class LegalIndex {
     record Piece(long id,long parent,String content){}
+    record Hit(long doc,Piece piece,double score){}
+
+    List<Hit> dense(List<Long> docs,float[] vector){
+        if(vector.length!=1024)throw new IllegalArgumentException("Invalid dimension");
+        double norm=0;
+        for(float v:vector)norm+=v*(double)v;
+        if(!Double.isFinite(norm)||norm==0)throw new IllegalArgumentException("Invalid vector");
+        return search(docs,"dense",new FloatVec(vector));
+    }
+    List<Hit> sparse(List<Long> docs,String question){
+        if(!java.nio.charset.StandardCharsets.UTF_8.equals(java.nio.charset.Charset.defaultCharset()))
+            throw new IllegalStateException("UTF-8 required");
+        return search(docs,"sparse",new EmbeddedText(question));
+    }
+    private List<Hit> search(List<Long> docs,String field,BaseVector vector){
+        if(docs.isEmpty())return List.of();
+        var matches=clients.getObject().search(SearchReq.builder().collectionName(name).annsField(field)
+            .filter("doc_id in "+docs).data(List.of(vector)).consistencyLevel(ConsistencyLevel.STRONG)
+            .outputFields(List.of("doc_id","parent_id","content")).topK(20).build()).getSearchResults();
+        if(matches.size()!=1)throw new IllegalStateException("Invalid result count");
+        return matches.get(0).stream().map(m->{
+            var fields=m.getEntity();
+            return new Hit(((Number)fields.get("doc_id")).longValue(),
+                new Piece(((Number)m.getId()).longValue(),((Number)fields.get("parent_id")).longValue(),
+                    (String)fields.get("content")),m.getScore());
+        }).toList();
+    }
     record Version(long id,int revision,String region,String start,String end){}
     private final String name;
     String collection(){return name;}
