@@ -13,7 +13,7 @@ import static org.springframework.http.HttpStatus.*;
 
 @Service
 class NoticeService {
-    enum Kind { ACCOUNT, ACCESS, SETTING, LICENSE, VOYAGE, TRACKING, WEATHER, INCIDENT }
+    enum Kind { ACCOUNT, ACCESS, SETTING, LICENSE, VOYAGE, TRACKING, WEATHER, INCIDENT, ENFORCEMENT }
     record Body(Kind type,String title,String text,String key,String scope) {}
     record Item(String id,Body body,String created,String readAt,String confirmedAt,boolean canOpen) {}
     private final JdbcTemplate db;
@@ -71,6 +71,7 @@ class NoticeService {
         var items=db.query("select id,body,created_at,read_at,confirmed_at"+where+" order by id desc limit ? offset ?",(r,i)->{
             var body=decode(r.getString(2));
             return new Item(r.getString(1),body,r.getString(3),r.getString(4),r.getString(5),
+                    body.type()==Kind.ENFORCEMENT?viewer.permissions().contains("enforcement:read"):
                     body.type()==Kind.WEATHER?false:
                     body.type()==Kind.INCIDENT?viewer.permissions().contains("emergency:manage"):
                     body.type()==Kind.TRACKING?viewer.permissions().contains("tracking:read"):

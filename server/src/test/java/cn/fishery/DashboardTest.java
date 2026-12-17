@@ -40,7 +40,7 @@ class DashboardTest extends ApiTestSupport {
             (2,1,null,'2025-01-02','2025-01-03',null),(3,1,null,'2025-01-31','2025-02-01',null)
             """);
         db.update("""
-            insert into violation values(1,1,1,null,'A','2025-01-01 12:00','OPEN'),(2,1,1,null,'B','2025-01-01 09:00','OPEN'),
+            insert into violation(id,vessel_id,voyage_id,alert_id,kind,happened_at,status) values(1,1,1,null,'A','2025-01-01 12:00','OPEN'),(2,1,1,null,'B','2025-01-01 09:00','OPEN'),
             (3,1,1,null,'C','2025-01-01 10:00','REVOKED')
             """);
         mvc.perform(get(URL).session(login("staff"))).andExpect(jsonPath("$.data.counts.RESPONSE.total").value(2))
@@ -96,7 +96,7 @@ class DashboardTest extends ApiTestSupport {
         var later=java.time.LocalDateTime.of(2025,1,31,13,0);
         db.update("insert into alert(id,voyage_id,kind,first_at) values(9,1,'OFFLINE',?)",later);
         db.update("insert into audit_run(id,voyage_id,checked_at,stage,decision) values(9,1,?,'SUBMIT','ALLOW')",later);
-        db.update("insert into violation values(9,1,1,null,'A',?,'OPEN')",later);
+        db.update("insert into violation(id,vessel_id,voyage_id,alert_id,kind,happened_at,status) values(9,1,1,null,'A',?,'OPEN')",later);
         var staff=login("staff");
         mvc.perform(get(URL+"&cutoff=2025-01-31T12:00:00").session(staff))
             .andExpect(jsonPath("$.data.counts.OFFLINE.total").value(0))

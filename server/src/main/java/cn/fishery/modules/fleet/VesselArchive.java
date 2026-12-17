@@ -174,6 +174,10 @@ public class VesselArchive {
                     update vessel set vessel_no=?,name=?,owner_id=?,registry_id=?,vessel_type=?,length_m=?,tonnage=?,power_kw=?,
                     operation_type=?,ground=?,status=case when status='ACTIVE' then 'PENDING' else status end,version=version+1 where id=? and version=?
                     """,number,name,d.ownerId(),d.registryId(),d.type(),d.length(),d.tonnage(),d.power(),d.operation(),ground,id,d.version())==1);
+                if(!old.ownerId().equals(d.ownerId()))db.update("""
+                    update rectification set assignee_id=?,version=version+1
+                    where vessel_id=? and status in ('PENDING','WORKING','REVIEW')
+                    """,d.ownerId(),id);
             }
         }catch(DuplicateKeyException e){throw new ResponseStatusException(CONFLICT,"船号已存在，请核对登记信息");}
         for(String zone:db.queryForList("select fence_id from vessel_zone where vessel_id=?",String.class,id)){

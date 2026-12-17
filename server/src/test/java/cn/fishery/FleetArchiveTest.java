@@ -36,6 +36,15 @@ class FleetArchiveTest extends ApiTestSupport {
         {"number":"  test-abc  ","name":"海星","type":"机动渔船","ownerId":"2","portId":"1","registryId":"2",
          "length":20.50,"tonnage":10,"power":18,"operation":"围网","ground":"湾区","zones":[],"version":0,"reason":"校正"}
         """;
+    @Test void changeOwnerTransfersOpenTasksOnly()throws Exception{
+        db.update("update account set enabled=true where id=4");
+        db.update("insert into rectification(vessel_id,assignee_id,status) values(1,2,'WORKING'),(1,2,'CLOSED')");
+        postFleet(login("staff"),"/1",FORM.replace("\"ownerId\":\"2\"","\"ownerId\":\"4\"")).andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertEquals(1,db.queryForObject(
+            "select count(*) from rectification where assignee_id=4 and status='WORKING' and version=1",Integer.class));
+        org.junit.jupiter.api.Assertions.assertEquals(1,db.queryForObject(
+            "select count(*) from rectification where assignee_id=2 and status='CLOSED' and version=0",Integer.class));
+    }
     @Test void lifecycle()throws Exception{
         var staff=login("staff");
         postFleet(login("owner"),"",FORM).andExpect(status().isForbidden());

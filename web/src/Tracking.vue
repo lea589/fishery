@@ -227,12 +227,13 @@ async function handle(a:Risk,action:string){
       <strong>航次告警 · {{info.alerts.length}}</strong>
       <section v-for="a in info.alerts" :key="a.id">
         <b :class="{red:!a.recovered_at}">{{a.kind==='BAN'?'进入禁区':labels[a.kind]||a.kind}} · {{a.recovered_at?'已恢复':'未恢复'}}</b>
-        <div>{{labels[a.status]||a.status}} {{a.display_name}} · {{a.occurrences}} 次</div>
+        <div>{{a.status==='CLOSED'?'已登记违规':labels[a.status]||a.status}} {{a.display_name}} · {{a.occurrences}} 次</div>
         <div>首发 {{time(a.first_at)}}</div><div>末次 {{time(a.last_at)}}</div>
         <div v-if="a.recovered_at">恢复 {{time(a.recovered_at)}}</div>
         <div v-if="a.finding">{{a.finding}}</div>
         <div v-if="a.evidence?.details">{{evidence(a.evidence.details)}}</div>
         <ElButton v-if="!replay&&ship.staff&&auth.user?.permissions.includes('emergency:manage')&&!['DISMISSED','CLOSED','RESOLVED'].includes(a.status)" link type="primary" @click="router.push({path:'/emergency',query:{alert:a.id}})">应急上报</ElButton>
+        <ElButton v-if="manage&&auth.user?.permissions.includes('enforcement:manage')&&['CONFIRMED','CLOSED'].includes(a.status)" link type="primary" @click="router.push({path:'/enforcement',query:{alert:a.id}})">{{a.status==='CLOSED'?'查看违规':'登记违规'}}</ElButton>
         <ElButton v-if="a.evidence?.first" link type="primary" @click="locate(a)">定位首点</ElButton>
         <ElButton v-if="manage&&a.status==='OPEN'" link type="primary" @click="handle(a,'CLAIM')">认领</ElButton>
         <template v-if="manage&&a.status==='CLAIMED'&&String(a.handler_id)===auth.user?.id">

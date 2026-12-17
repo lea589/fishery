@@ -6,7 +6,7 @@ import {Refresh} from '@element-plus/icons-vue'
 import {useSession} from '../session'
 import {time,usePage} from './access'
 
-const labels={ACCOUNT:'账号通知',ACCESS:'授权变更',SETTING:'参数发布',LICENSE:'证照到期',VOYAGE:'航次进度',TRACKING:'船位告警',WEATHER:'气象通知',INCIDENT:'应急工单'}
+const labels={ACCOUNT:'账号通知',ACCESS:'授权变更',SETTING:'参数发布',LICENSE:'证照到期',VOYAGE:'航次进度',TRACKING:'船位告警',WEATHER:'气象通知',INCIDENT:'应急工单',ENFORCEMENT:'违规与整改'}
 interface Item {
   id:string;created:string;readAt:string|null;confirmedAt:string|null;canOpen:boolean
   body:{type:keyof typeof labels;title:string;text:string;key:string;scope:string}
@@ -45,7 +45,8 @@ async function confirm(item:Item){
 function details(item:Item){
   open.value=false
   const {type,key,scope}=item.body
-  if(type==='INCIDENT')router.push({path:'/emergency',query:{incident:key}})
+  if(type==='ENFORCEMENT')router.push({path:'/enforcement',query:{[scope]:key}})
+  else if(type==='INCIDENT')router.push({path:'/emergency',query:{incident:key}})
   else if(type==='TRACKING')router.push({path:'/tracking',query:{id:key}})
   else if(type==='VOYAGE')router.push({path:'/voyages',query:{id:key}})
   else if(type==='LICENSE')router.push({path:'/licenses',query:{focus:key}})
@@ -101,7 +102,7 @@ onMounted(async()=>{
         <small>{{labels[selected.body.type]}} · {{time(selected.created)}}</small>
         <p>{{selected.body.text}}</p>
         <p v-if="selected.confirmedAt">已于 {{time(selected.confirmedAt)}} 确认知悉</p>
-        <ElButton v-if="selected.canOpen" @click="details(selected)">{{selected.body.type==='INCIDENT'?'查看工单':selected.body.type==='TRACKING'?'查看船位':selected.body.type==='VOYAGE'?'查看航次':selected.body.type==='LICENSE'?'查看证照':selected.body.type==='SETTING'?'查看参数版本':'查看个人中心'}}</ElButton>
+        <ElButton v-if="selected.canOpen" @click="details(selected)">{{selected.body.type==='ENFORCEMENT'?'查看记录':selected.body.type==='INCIDENT'?'查看工单':selected.body.type==='TRACKING'?'查看船位':selected.body.type==='VOYAGE'?'查看航次':selected.body.type==='LICENSE'?'查看证照':selected.body.type==='SETTING'?'查看参数版本':'查看个人中心'}}</ElButton>
         <span v-else-if="selected.body.type!=='WEATHER'" class="muted">当前无权查看关联详情</span>
         <ElButton v-if="['ACCESS','WEATHER'].includes(selected.body.type)&&!selected.confirmedAt" type="primary" :loading="busy" @click="confirm(selected)">确认知悉</ElButton>
       </template>

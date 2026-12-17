@@ -208,7 +208,7 @@ CREATE TABLE voyage(id BIGINT AUTO_INCREMENT PRIMARY KEY,version INT DEFAULT 0,p
 CREATE TABLE audit_run(id BIGINT AUTO_INCREMENT PRIMARY KEY,declaration_id BIGINT,rule_set VARCHAR(64),facts TEXT,voyage_id BIGINT,checked_at DATETIME,stage VARCHAR(24),decision VARCHAR(24));
 CREATE TABLE alert(status VARCHAR(24),id BIGINT AUTO_INCREMENT PRIMARY KEY,version INT DEFAULT 0,fence_id BIGINT,last_at DATETIME,recovered_at DATETIME,occurrences INT,evidence TEXT,handler_id BIGINT,finding TEXT,voyage_id BIGINT,kind VARCHAR(32),first_at DATETIME);
 CREATE TABLE incident(id BIGINT AUTO_INCREMENT PRIMARY KEY,weather_id BIGINT,summary TEXT,severity INT,handler_id BIGINT,status VARCHAR(24),version INT DEFAULT 0,vessel_id BIGINT,alert_id BIGINT,reported_at DATETIME,deadline DATETIME,responded_at DATETIME);
-CREATE TABLE violation(id BIGINT PRIMARY KEY,vessel_id BIGINT,voyage_id BIGINT,alert_id BIGINT,kind VARCHAR(48),happened_at DATETIME,status VARCHAR(24));
+CREATE TABLE violation(id BIGINT AUTO_INCREMENT PRIMARY KEY,facts TEXT,chunk_id BIGINT,file_id BIGINT,actor_id BIGINT,version INT DEFAULT 0,vessel_id BIGINT,voyage_id BIGINT,alert_id BIGINT UNIQUE,kind VARCHAR(48),happened_at DATETIME,status VARCHAR(24));
 
 CREATE TABLE crew(id BIGINT AUTO_INCREMENT PRIMARY KEY,name VARCHAR(64),doc_type VARCHAR(32),doc_digest VARCHAR(64),
  doc_cipher VARCHAR(512),phone_cipher VARCHAR(512),version INT DEFAULT 0,UNIQUE(doc_type,doc_digest));
@@ -225,14 +225,14 @@ CREATE TABLE chunk(id BIGINT PRIMARY KEY,doc_id BIGINT,strategy VARCHAR(32),clau
 CREATE TABLE rule_version(id BIGINT AUTO_INCREMENT PRIMARY KEY,code VARCHAR(32),name VARCHAR(96),revision INT,priority INT,decision VARCHAR(12),
  conditions TEXT,guidance VARCHAR(255),chunk_id BIGINT,status VARCHAR(24),valid_from DATETIME,valid_to DATETIME,version INT DEFAULT 0,unique(code,revision));
 CREATE TABLE compliance_preview(id BIGINT AUTO_INCREMENT PRIMARY KEY,vessel_id BIGINT,actor_id BIGINT,checked_at DATETIME,snapshot TEXT);
-CREATE TABLE score_log(id BIGINT PRIMARY KEY,violation_id BIGINT,period_year INT,delta INT);
+CREATE TABLE score_log(id BIGINT AUTO_INCREMENT PRIMARY KEY,created_at DATETIME DEFAULT CURRENT_TIMESTAMP,reversal_id BIGINT UNIQUE,reason VARCHAR(200),violation_id BIGINT,period_year INT,delta INT);
 CREATE TABLE weather(id BIGINT AUTO_INCREMENT PRIMARY KEY,kind VARCHAR(32),area TEXT,body TEXT,source_no VARCHAR(64),revision INT,start_at DATETIME,end_at DATETIME,severity INT);
 CREATE TABLE weather_target(weather_id BIGINT,vessel_id BIGINT,voyage_id BIGINT,reason VARCHAR(128),unique(weather_id,vessel_id));
 CREATE TABLE weather_scope(weather_id BIGINT PRIMARY KEY,port_id BIGINT,issuer_id BIGINT,released_at DATETIME);
 CREATE TABLE incident_scope(incident_id BIGINT PRIMARY KEY,port_id BIGINT,location_text VARCHAR(160));
 CREATE TABLE incident_step(id BIGINT AUTO_INCREMENT PRIMARY KEY,incident_id BIGINT,actor_id BIGINT,action VARCHAR(32),detail TEXT,file_id BIGINT,created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE incident_document(attachment_id BIGINT PRIMARY KEY,content BLOB);
-CREATE TABLE rectification(id BIGINT PRIMARY KEY,vessel_id BIGINT,closed_at DATETIME,status VARCHAR(24));
+CREATE TABLE rectification(id BIGINT AUTO_INCREMENT PRIMARY KEY,created_at DATETIME DEFAULT CURRENT_TIMESTAMP,violation_id BIGINT,assignee_id BIGINT,requirement TEXT,deadline DATETIME,version INT DEFAULT 0,vessel_id BIGINT,closed_at DATETIME,status VARCHAR(24));
 CREATE TABLE audit_hit(audit_id BIGINT,rule_id BIGINT,outcome VARCHAR(24),evidence TEXT);
 CREATE TABLE declaration(id BIGINT AUTO_INCREMENT PRIMARY KEY,voyage_id BIGINT,revision INT,form_json TEXT,submitted_at DATETIME,status VARCHAR(24),version INT DEFAULT 0,unique(voyage_id,revision));
 CREATE TABLE voyage_event(id BIGINT AUTO_INCREMENT PRIMARY KEY,voyage_id BIGINT,actor_id BIGINT,action VARCHAR(32),old_state VARCHAR(24),new_state VARCHAR(24),reason VARCHAR(255),audit_id BIGINT,created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
@@ -240,3 +240,29 @@ CREATE TABLE request_record(user_id BIGINT,route VARCHAR(160),token VARCHAR(96),
 CREATE TABLE device_binding(id BIGINT AUTO_INCREMENT PRIMARY KEY,device_no VARCHAR(64),vessel_id BIGINT,start_at DATETIME,end_at DATETIME);
 CREATE TABLE point_error(raw_json TEXT,reason VARCHAR(255));
 CREATE TABLE track_point(source VARCHAR(32),msg_no VARCHAR(96),binding_id BIGINT,speed_kn DOUBLE,heading DOUBLE,UNIQUE(source,msg_no),id BIGINT AUTO_INCREMENT PRIMARY KEY,voyage_id BIGINT,sampled_at DATETIME,lon DECIMAL(10,7),lat DECIMAL(10,7));
+
+CREATE TABLE rect_step(id BIGINT AUTO_INCREMENT PRIMARY KEY,task_id BIGINT,actor_id BIGINT,action VARCHAR(32),detail TEXT,file_id BIGINT,completed_at DATETIME,created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS penalty_kind (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  port_id BIGINT NOT NULL,
+  name VARCHAR(48) NOT NULL,
+  vessel_type VARCHAR(64) NOT NULL,
+  points INT NOT NULL CHECK(points BETWEEN 1 AND 99),
+  valid_from DATE NOT NULL,
+  valid_to DATE,
+  UNIQUE(port_id,name,vessel_type,valid_from),
+  FOREIGN KEY(port_id) REFERENCES port(id),
+  CHECK(valid_to IS NULL OR valid_to>valid_from)
+);
+CREATE TABLE IF NOT EXISTS enforcement_file (
+  attachment_id BIGINT PRIMARY KEY,
+  content BLOB NOT NULL,
+  FOREIGN KEY(attachment_id) REFERENCES attachment(id)
+);
+CREATE TABLE IF NOT EXISTS violation_source (
+  violation_id BIGINT PRIMARY KEY,
+  kind_id BIGINT NOT NULL,
+  snapshot TEXT NOT NULL,
+  FOREIGN KEY(violation_id) REFERENCES violation(id),
+  FOREIGN KEY(kind_id) REFERENCES penalty_kind(id)
+);

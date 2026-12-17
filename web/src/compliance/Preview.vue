@@ -15,11 +15,12 @@ const hits=computed(()=>[...snapshot.value?.report.hits||[]].sort((a,b)=>rank[a.
 const current=computed(()=>hits.value.find(h=>h.rule.code===selected.value)||hits.value[0])
 const prior=(code:string)=>previous.value?.report.hits.find(h=>h.rule.code===code)
 const removed=computed(()=>previous.value?.report.hits.filter(h=>!hits.value.some(x=>x.rule.code===h.rule.code)))
-const links:Record<string,[string,string]>={'证照台账':['license:read','/licenses'],'船员管理':['crew:read','/crew'],'渔船档案':['fleet:read','/fleet']}
+const links:Record<string,[string,string]>={'记分流水':['enforcement:read','/enforcement'],'整改任务':['enforcement:read','/enforcement'],'证照台账':['license:read','/licenses'],'船员管理':['crew:read','/crew'],'渔船档案':['fleet:read','/fleet']}
 const target=computed(()=>{
   const entry=current.value?.rule.conditions.entry
   const link=entry&&links[entry]
   if(!link||!auth.user?.permissions.includes(link[0])||!vessel.value)return null
+  if(link[1]==='/enforcement')return {path:link[1],query:{vessel:String(vessel.value),tab:entry==='整改任务'?'tasks':'score'}}
   if(link[1]==='/crew')return {path:link[1],query:{vessel:String(vessel.value)}}
   if(link[1]==='/fleet')return {path:link[1],query:{keyword:snapshot.value?.ship.split(' · ')[0]}}
   const term=current.value?.rule.conditions.terms.find(t=>['inspection','registration','fishing'].includes(t.field))

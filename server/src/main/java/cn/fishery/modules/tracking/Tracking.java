@@ -128,6 +128,13 @@ public class Tracking {
             form.code,form.name,revision,form.kind,engine.encode(form.shape),start,form.end);
         return audit.write(user,"TRACK_PUBLISH","fence:"+form.code,Map.of(),Map.of("revision",revision,"start",start));
     }
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void registered(long actor,long voyage,long alert,long violation){
+        staff(actor,voyage);
+        int changed=db.update("update alert set status='CLOSED',version=version+1 where id=? and voyage_id=? and status='CONFIRMED'",alert,voyage);
+        if(changed!=1)throw new ResponseStatusException(CONFLICT,"仅已确认的告警可登记违规");
+        audit.write(actor,"TRACK_REGISTER","alert:"+alert,Map.of("status","CONFIRMED"),Map.of("status","CLOSED","violation",violation));
+    }
     record Decision(String action,String reason){}
     @PostMapping("/{id}/alerts/{alert}")
     @Transactional
