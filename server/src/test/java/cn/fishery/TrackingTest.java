@@ -97,6 +97,12 @@ class TrackingTest extends ApiTestSupport {
         send(4,109,start.plusSeconds(3)).andExpect(jsonPath("$.data.rejected").value(1));
         assertEquals(2,count("1=1"));
     }
+    @Test void mapRequiresTrackingAccess()throws Exception{
+        mvc.perform(get(api+"/amap").session(login("owner"))).andExpect(status().isForbidden());
+        mvc.perform(get(api+"/amap").session(staff)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.key").isString()).andExpect(jsonPath("$.data.secret").doesNotExist());
+        mvc.perform(get(api+"/amap/v3/log/init").session(login("owner"))).andExpect(status().isForbidden());
+    }
     @Test void signal()throws Exception{
         var t=engine.lock(1);
         engine.checkOffline(t,start.plusSeconds(300));

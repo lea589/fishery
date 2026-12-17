@@ -8,6 +8,7 @@
     "build": "vue-tsc --noEmit && vite build"
   },
   "dependencies": {
+    "@amap/amap-jsapi-loader": "^1.0.1",
     "@element-plus/icons-vue": "^2.3.1",
     "echarts": "^6.1.0",
     "element-plus": "^2.10.3",
@@ -16,6 +17,7 @@
     "vue-router": "^4.5.1"
   },
   "devDependencies": {
+    "@amap/amap-jsapi-types": "^0.0.15",
     "@vitejs/plugin-vue": "^6.0.1",
     "typescript": "~5.9.3",
     "vite": "^7.1.0",

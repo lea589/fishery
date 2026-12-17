@@ -3,6 +3,13 @@ import {computed,ref,onMounted,onUnmounted,watch} from 'vue'
 import {useRoute} from 'vue-router'
 import {ElButton,ElDialog,ElInput,ElMessage,ElMessageBox,ElSlider,ElTag} from 'element-plus'
 import {useSession} from './session'
+import AmapView from './AmapView.vue'
+const online=ref(true),mapStatus=ref('正在连接高德'),attempt=ref(0)
+function switchMap(){
+  online.value=mapStatus.value!=='高德地图'&&mapStatus.value!=='正在连接高德'
+  mapStatus.value=online.value?'正在连接高德':'本地示意图'
+  attempt.value++
+}
 type Coord=[number,number]
 interface Ship{id:number;voyage_no:string;state:string;port:string;name:string;vessel_no:string;staff:number;risks:number;pending:number;lon:number|null;lat:number;departed_at:string}
 interface Fix{id:number;lon:number;lat:number;sampled_at:string;speed_kn:number;heading:number}
@@ -77,7 +84,7 @@ const lines=computed(()=>{
     const g=a.shape?.geometry||a.shape
     if(!Array.isArray(g?.coordinates))return []
     const paths:Coord[][]=g.type==='LineString'?[g.coordinates]:g.type==='Polygon'?g.coordinates:g.type==='MultiPolygon'?g.coordinates.flat():[]
-    return [{paths,a}]
+    return g.type==='MultiPolygon'?(g.coordinates as Coord[][][]).map(paths=>({paths,a})):[{paths,a}]
   })
 })
 const visible=computed(()=>replay.value?[]:fleet.value.filter(v=>v.lon!=null&&v.state==='AT_SEA'))
@@ -93,8 +100,12 @@ const project=computed(()=>{
 const trail=computed(()=>points.value.slice(0,replay.value?index.value+1:undefined).map(p=>project.value(p.lon,p.lat).join(',')).join(' '))
 const dialog=ref(''),issue=ref(''),busy=ref(false)
 const form=ref({name:'',code:'',kind:'BAN',start:'',end:''})
-const shape=ref('[[110,20],[111,20],[111,21],[110,21],[110,20]]')
-const coords=ref('[[109,20.5],[110,20.5],[110.5,20.5],[112,20.5],[110.5,20.5]]')
+const testZone='[[110,20],[111,20],[111,21],[110,21],[110,20]]'
+const seaZone='[[111.2,20.4],[111.4,20.4],[111.4,20.6],[111.2,20.6],[111.2,20.4]]'
+const shape=ref(testZone)
+const testRoute='[[109,20.5],[110,20.5],[110.5,20.5],[112,20.5],[110.5,20.5]]'
+const seaRoute='[[111.1,20.46],[111.2,20.48],[111.3,20.51],[111.5,20.54],[111.36,20.56]]'
+const coords=ref(testRoute)
 const rate=ref(1),sim=ref(''),cursor=ref(0)
 function open(mode:string){if(mode==='模拟路线')stop();issue.value='';dialog.value=mode}
 function stop(state=''){run++;clearTimeout(simTimer);sim.value=state}
@@ -164,9 +175,13 @@ async function handle(a:Risk,action:string){
       <p v-if="!fleet.length">{{data.fleet.length?'无匹配航次':'暂无已出港航次'}}</p>
     </div>
     <article>
-      <div class="bar"><b>{{replay?'历史回放 · 只读':ship?.state==='AT_SEA'?'在海船位':'航迹示意'}}</b><span class="grow">WGS84 · 无底图</span>北 ↑</div>
+      <div class="bar"><b>{{replay?'历史回放 · 只读':ship?.state==='AT_SEA'?'在海船位':'航迹示意'}}</b><span class="grow">{{mapStatus}}{{online&&mapStatus!=='高德地图'?' · 本地示意图':''}}</span>
+        <ElButton link type="primary" @click="switchMap">{{mapStatus==='高德地图'||mapStatus==='正在连接高德'?'切换示意图':'使用高德'}}</ElButton>
+      </div>
       <div class="sea">
-        <svg viewBox="0 0 600 420" aria-label="教学船位示意图">
+        <AmapView v-if="online" :key="attempt" :selected="selected" :areas="lines" :colors="colors"
+          :ships="visible" :track="points" :cursor="replay?index:points.length-1" @choose="choose" @status="mapStatus=$event"/>
+        <svg v-if="mapStatus!=='高德地图'" viewBox="0 0 600 420" aria-label="教学船位示意图">
           <template v-for="({a,paths},i) in lines" :key="i">
             <path :d="paths.map(path=>'M'+path.map(c=>project(...c).join(',')).join(' ')+(a.kind==='COAST'?'':'Z')).join(' ')"
               :stroke="colors[a.kind]" stroke-width="2" :fill="a.kind==='COAST'?'none':colors[a.kind]" fill-opacity=".13" fill-rule="evenodd">
@@ -180,7 +195,7 @@ async function handle(a:Risk,action:string){
             <circle r="14" fill="#fff" stroke="#064c80" stroke-width="2"/><path d="M0 -11L8 9L0 5L-8 9Z" fill="#064c80" :transform="'rotate('+(current.heading||0)+')'"/>
           </g>
         </svg>
-        <span v-if="!current">{{ship?'尚无采样点':'选择已出港航次查看船位'}}</span>
+        <span v-if="!current&&mapStatus!=='高德地图'">{{ship?'尚无采样点':'选择已出港航次查看船位'}}</span>
       </div>
       <div class="legend"><b v-for="(color,key) in colors" :key="key" :style="{color}">━ {{labels[key]}}</b></div>
       <div class="bar" v-if="points.length">
@@ -233,12 +248,14 @@ async function handle(a:Risk,action:string){
       <select v-model="form.kind"><option v-for="(_,key) in colors" :value="key" :key="key">{{labels[key]}}</option></select>
       <label>生效 <input type="datetime-local" v-model="form.start"> 留空即刻生效</label>
       <label>失效 <input type="datetime-local" v-model="form.end"> 留空长期有效</label>
-      <span>港区编码须与管辖港一致。公共教学区域 · 同码发布将结束上一长期版本。{{form.kind==='COAST'?'海岸折线':'首尾闭合'}}，经度在前。</span>
+      <span>输入 WGS84 坐标。港区编码须与管辖港一致。公共教学区域 · 同码发布将结束上一长期版本。{{form.kind==='COAST'?'海岸折线':'首尾闭合'}}，经度在前。</span>
+      <div v-if="form.kind==='BAN'">WGS84 示例　<ElButton link type="primary" @click="shape=seaZone">近海禁区</ElButton><ElButton link type="primary" @click="shape=testZone">T06 测试区</ElButton></div>
       <ElInput type="textarea" v-model="shape" :rows="3"/>
       <ElButton type="primary" @click="publish" :loading="busy">发布公共围栏</ElButton>
     </div>
     <div class="fields" v-else>
       <span>按顺序发送经纬度，首点立即发送。模拟航速 8 节，航向 90°。采样将写入当前航次并参与预警。</span>
+      <div>WGS84 示例　<ElButton link type="primary" @click="coords=seaRoute">近海航线</ElButton><ElButton link type="primary" @click="coords=testRoute">T06 边界测试（穿陆）</ElButton></div>
       <ElInput type="textarea" v-model="coords" :rows="4"/>
       <select v-model="rate"><option v-for="s in [1,2,5,10]" :value="s" :key="s">{{s}}× · 每 {{10/s}} 秒</option></select>
       <ElButton type="primary" @click="simulate()" :loading="busy">开始发送</ElButton>
@@ -262,8 +279,8 @@ button:not(.el-button),select,input[type=datetime-local]{font:inherit;color:inhe
 button:not(.el-button){text-align:left;line-height:1.7}
 button.chosen:not(.el-button){background:#e6f4ff;border-color:#1676b9}
 .sea{position:relative;background-color:#e8f5fa;background-image:linear-gradient(#bddce766 1px,transparent 1px),linear-gradient(90deg,#bddce766 1px,transparent 1px);background-size:40px 40px;flex:1;min-height:325px}
-.sea svg{position:absolute;width:100%;height:100%;font-size:15px}
-.sea span{position:absolute;bottom:10px;left:12px;background:#ffffffdc;padding:6px}
+.sea>svg{position:absolute;width:100%;height:100%;font-size:15px}
+.sea>span{position:absolute;bottom:10px;left:12px;background:#ffffffdc;padding:6px}
 .legend{justify-content:center;font-size:13px}
 .red,[role=alert]{color:#ad3622}
 @media(max-width:1130px){.panels{grid-template-columns:185px minmax(0,1fr)}.side:last-child{grid-column:1/-1}}
