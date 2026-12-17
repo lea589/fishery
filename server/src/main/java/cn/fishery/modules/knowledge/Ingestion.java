@@ -76,7 +76,7 @@ class Ingestion {
                 int total=pieces.size();
                 progress(job,lease,"EMBED",0,total);
                 var model=embeddings.getIfAvailable();
-                if(model==null)throw new ConfigurationFailure("未配置 DASHSCOPE_API_KEY，配置后重启并重试");
+                if(model==null)throw new ConfigurationFailure("未配置百炼密钥（DASHSCOPE_API_KEY 或 ali_api），配置后重启并重试");
                 // Milvus 2.6 encodes EmbeddedText with the JVM default charset.
                 if(!StandardCharsets.UTF_8.equals(java.nio.charset.Charset.defaultCharset()))
                     throw new ConfigurationFailure("中文检索需要 UTF-8，请添加 JVM 参数 -Dfile.encoding=UTF-8 后重启并重试");

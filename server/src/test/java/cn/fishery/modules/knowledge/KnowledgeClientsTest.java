@@ -10,6 +10,7 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.http.MediaType;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import static org.junit.jupiter.api.Assertions.*;
@@ -27,6 +28,22 @@ class KnowledgeClientsTest {
             for(Class<?> type:List.of(ChatClient.class,EmbeddingModel.class,MineruClient.class,Reranker.class))
                 assertEquals(0,c.getBeanNamesForType(type).length);
         });
+    }
+    @Test void aliasEnablesBothClients(){
+        runner.withPropertyValues("ali_api=fixture","fishery.ai.dashscope-url=https://example.invalid",
+            "fishery.ai.embedding=text-embedding-v4","fishery.ai.dimensions=1024","fishery.ai.rerank=gte-rerank-v2")
+            .run(c->{
+                assertNotNull(c.getBean(EmbeddingModel.class));
+                assertNotNull(c.getBean(Reranker.class));
+            });
+    }
+    @Test void explicitKeyWinsUnlessBlank(){
+        var env=new MockEnvironment().withProperty("ali_api","fallback").withProperty("DASHSCOPE_API_KEY","primary");
+        assertEquals("primary",KnowledgeClients.DashScopeConfigured.key(env));
+        env.setProperty("DASHSCOPE_API_KEY"," ");
+        assertEquals("fallback",KnowledgeClients.DashScopeConfigured.key(env));
+        env.setProperty("ali_api"," ");
+        assertTrue(KnowledgeClients.DashScopeConfigured.key(env).isEmpty());
     }
     @Test void configuredWithoutNetwork(){
         runner.withPropertyValues("DEEPSEEK_API_KEY=test","DASHSCOPE_API_KEY=test","MINERU_API_TOKEN=test",
@@ -72,7 +89,7 @@ class KnowledgeClientsTest {
         });
         server.start();
         try{
-            var model=new KnowledgeClients().legalEmbedding("test","http://127.0.0.1:"+server.getAddress().getPort(),"text-embedding-v4",2);
+            var model=new KnowledgeClients().legalEmbedding(new MockEnvironment().withProperty("ali_api","test"),"http://127.0.0.1:"+server.getAddress().getPort(),"text-embedding-v4",2);
             assertArrayEquals(new float[]{0.5f,0.25f},model.embed("检验"));
         }finally{server.stop(0);}
     }

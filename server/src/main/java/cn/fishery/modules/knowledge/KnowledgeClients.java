@@ -17,6 +17,8 @@ import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
+import org.springframework.core.env.Environment;
+import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.retry.support.RetryTemplate;
 import org.springframework.web.client.RestClient;
@@ -62,20 +64,30 @@ class KnowledgeClients {
         return ChatClient.create(chat);
     }
 
-    @Bean @Lazy @ConditionalOnProperty(name="DASHSCOPE_API_KEY")
-    EmbeddingModel legalEmbedding(@Value("${DASHSCOPE_API_KEY}") String key,
+    static class DashScopeConfigured implements Condition {
+        static String key(Environment env){
+            String primary=env.getProperty("DASHSCOPE_API_KEY","");
+            return (primary.isBlank()?env.getProperty("ali_api",""):primary).strip();
+        }
+        @Override public boolean matches(ConditionContext context,AnnotatedTypeMetadata metadata){
+            return !key(context.getEnvironment()).isEmpty();
+        }
+    }
+
+    @Bean @Lazy @Conditional(DashScopeConfigured.class)
+    EmbeddingModel legalEmbedding(Environment environment,
             @Value("${fishery.ai.dashscope-url}") String url,@Value("${fishery.ai.embedding}") String name,
             @Value("${fishery.ai.dimensions}") int dimensions){
-        var api=OpenAiApi.builder().baseUrl(url).apiKey(key).restClientBuilder(http())
+        var api=OpenAiApi.builder().baseUrl(url).apiKey(DashScopeConfigured.key(environment)).restClientBuilder(http())
             .embeddingsPath("/compatible-mode/v1/embeddings").build();
         var options=OpenAiEmbeddingOptions.builder().model(name).dimensions(dimensions).build();
         return new OpenAiEmbeddingModel(api,MetadataMode.NONE,options,RetryTemplate.builder().maxAttempts(1).build());
     }
 
-    @Bean @Lazy @ConditionalOnProperty(name="DASHSCOPE_API_KEY")
-    Reranker reranker(@Value("${DASHSCOPE_API_KEY}") String key,@Value("${fishery.ai.dashscope-url}") String url,
+    @Bean @Lazy @Conditional(DashScopeConfigured.class)
+    Reranker reranker(Environment environment,@Value("${fishery.ai.dashscope-url}") String url,
                       @Value("${fishery.ai.rerank}") String model){
-        return new Reranker(http().baseUrl(url).defaultHeaders(h->h.setBearerAuth(key)).build(),model);
+        return new Reranker(http().baseUrl(url).defaultHeaders(h->h.setBearerAuth(DashScopeConfigured.key(environment))).build(),model);
     }
 
     @Bean @Lazy @ConditionalOnProperty(name="MINERU_API_TOKEN")

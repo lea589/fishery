@@ -267,10 +267,10 @@ dev 未设置 FISH_CREW_KEY 时首次启动在当前用户主目录 .fishery/cre
 |MinIO|http://127.0.0.1:19000 ，fishery-documents|MINIO_ENDPOINT、MINIO_ACCESS_KEY、MINIO_SECRET_KEY、MINIO_BUCKET|
 |Milvus|127.0.0.1，19530|MILVUS_HOST、MILVUS_PORT|
 |DeepSeek|deepseek-flash|DEEPSEEK_API_KEY、DEEPSEEK_MODEL|
-|百炼|text-embedding-v4，1024 维，gte-rerank-v2|DASHSCOPE_API_KEY、DASHSCOPE_BASE_URL|
+|百炼|text-embedding-v4，1024 维，gte-rerank-v2|DASHSCOPE_API_KEY（兼容 ali_api）、DASHSCOPE_BASE_URL|
 |MinerU|官方 API v4|MINERU_API_TOKEN|
 
-在线服务使用 Windows 用户或系统环境变量。百炼默认使用北京兼容域名，若控制台提供工作空间专属地址，DASHSCOPE_BASE_URL 填对应的 HTTPS 根地址，不带路径。改动环境变量后重启终端和 IDEA。缺少密钥时不主动请求在线服务。开发脚本不创建在线账号、不写入系统变量。prod 不读取本机 m09.properties。
+在线服务使用 Windows 用户或系统环境变量。向量化和重排序共用同一把百炼密钥。优先读取 DASHSCOPE_API_KEY，缺失或空白时读取 ali_api。百炼默认使用北京兼容域名，若控制台提供工作空间专属地址，DASHSCOPE_BASE_URL 填对应的 HTTPS 根地址，不带路径。改动环境变量后重启终端和 IDEA。缺少密钥时不主动请求在线服务。开发脚本不创建在线账号、不写入系统变量。prod 不读取本机 m09.properties。
 
 在 server 目录运行 `mvn test` 执行常规回归及接口模拟测试。以下命令按需单独执行，使用 dev 客户端配置，不启动业务模块或数据库。在线测试会调用真实 API，可能产生费用。MinerU 查询需提供本人已创建且仍有效的 MINERU_TEST_TASK_ID，不会上传新文件。
 
@@ -290,7 +290,7 @@ Redis 测试写入随机键，设置 30 秒过期并在读取后删除。MinIO �
 已有 01 至 16 的库执行 [17_knowledge.sql](deploy/17_knowledge.sql)，重启后端并重新登录。STAFF 和 ADMIN 初始获得 knowledge:manage，按全平台共享的公开法规管理。船东没有该管理权限。M04 内置教学资料只读。
 
 1. 使用 [M09-A 基础环境](#m09-a-基础环境) 启动中间件。Windows 建议选择 IDEA 中的 Fishery-dev，或在 server 下执行 `mvn spring-boot:run`。自建 Java 17 启动项请加 VM 参数 `-Dfile.encoding=UTF-8`，直接运行 JAR 时将参数放在 `-jar` 前。Milvus SDK 的中文检索依赖 JVM 默认字符集。
-2. 正式入库需 MINERU_API_TOKEN 和 DASHSCOPE_API_KEY，无需 DeepSeek 密钥。缺少密钥时仍可查看已有版本，MinIO 正常时可暂存原件。补齐相应环境变量，重新打开启动器并重启服务后，点击失败版本的「重试」。重试可能产生第三方费用。
+2. 正式入库需 MINERU_API_TOKEN 和百炼密钥（DASHSCOPE_API_KEY 或 ali_api），无需 DeepSeek 密钥。缺少密钥时仍可查看已有版本，MinIO 正常时可暂存原件。补齐相应环境变量，重新打开启动器并重启服务后，点击失败版本的「重试」。重试可能产生第三方费用。
 3. 在「智能服务 → 法规知识库」上传可公开的 PDF 或 DOCX，单份最多 30 MB。请勿上传个人证件或内部资料。原件写入 MinIO，后台通过 [MinerU 批量上传接口](https://mineru.net/doc/docs/) 发送并提取 full.md。条款正文经百炼向量化，Milvus 保存稠密向量与 BM25 索引。任务中断超过 20 分钟后可被重新领取。提交同文号、版本和文件摘要时复用记录，原件损坏请用新版本。
 4. 点击「详情」预览 PDF、下载 DOCX，查看章、节、条、清洗后的段落序号与子块。选择同一文号的版本对比，浅黄色标记在另一版本中未出现的正文。父块以条为单位，子块按段落、款项和句子切分，最长 480 个 UTF-16 单元。超长父块按段落分段。仅有 Markdown 时不推断原始 PDF 页码。
 5. 校验块号、父子关系和正文，试查稠密与稀疏索引，成功后自动发布。生效日计入，失效日当天起不可用。同文号的地区固定，已发布的版本号和生效日递增。新版生效日截断旧版有效期，失败不影响旧版。停用新版不恢复已失效版本。失败或停用后可逻辑删除，保留原件、索引和版本号。被规则、违规或问答引用时禁止删除。
