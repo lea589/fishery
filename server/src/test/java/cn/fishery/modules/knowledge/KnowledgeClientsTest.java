@@ -122,6 +122,37 @@ class KnowledgeClientsTest {
             """.formatted(matches),MediaType.APPLICATION_JSON));
         assertThrows(IllegalStateException.class,()->new Reranker(b.build(),"gte-rerank-v2").rank("甲",List.of("甲","乙"),2));
     }
+    @Test void mineruSendsFixedLengthUtf8Json()throws Exception{
+        var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+        var captured=new java.util.concurrent.CompletableFuture<byte[]>();
+        server.createContext("/api/v4/file-urls/batch",exchange->{
+            try(exchange){
+                var body=exchange.getRequestBody().readAllBytes();
+                var headers=exchange.getRequestHeaders();
+                assertEquals("POST",exchange.getRequestMethod());
+                assertEquals("application/json",headers.getFirst("Content-Type"));
+                assertEquals(String.valueOf(body.length),headers.getFirst("Content-Length"));
+                assertNull(headers.getFirst("Transfer-Encoding"));
+                captured.complete(body);
+                // Stop at the batch response so no upload or polling can occur.
+                var response="{\"code\":-10002}".getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type","application/json");
+                exchange.sendResponseHeaders(200,response.length);
+                exchange.getResponseBody().write(response);
+            }catch(Throwable failure){captured.completeExceptionally(failure);}
+        });
+        server.start();
+        try{
+            var api=RestClient.builder().baseUrl("http://127.0.0.1:"+server.getAddress().getPort()+"/api/v4")
+                .requestFactory(new org.springframework.http.client.JdkClientHttpRequestFactory()).build();
+            assertThrows(IllegalStateException.class,()->new MineruClient(api).extract("模拟法规.pdf",new byte[]{1}));
+            var payload=new com.fasterxml.jackson.databind.ObjectMapper().readTree(
+                captured.get(5,java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals("模拟法规.pdf",payload.at("/files/0/name").asText());
+            assertEquals("vlm",payload.path("model_version").asText());
+            assertEquals("ch",payload.path("language").asText());
+        }finally{server.stop(0);}
+    }
     @Test void mineruRejectsApplicationError(){
         var b=RestClient.builder();
         var server=MockRestServiceServer.bindTo(b).build();

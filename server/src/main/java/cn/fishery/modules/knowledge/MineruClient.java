@@ -1,6 +1,8 @@
 package cn.fishery.modules.knowledge;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.http.MediaType;
 import java.util.*;
 import java.net.*;
 import java.net.http.*;
@@ -11,6 +13,7 @@ import java.util.zip.*;
 import org.springframework.web.client.RestClient;
 
 final class MineruClient {
+    private static final ObjectMapper JSON=new ObjectMapper();
     private final RestClient api;
     private final HttpClient transfer=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
         .followRedirects(HttpClient.Redirect.NEVER).build();
@@ -37,7 +40,10 @@ final class MineruClient {
     }
     String extract(String name,byte[] bytes)throws Exception{
         var body=Map.of("files",List.of(Map.of("name",name)),"model_version","vlm","language","ch");
-        var batch=data(api.post().uri("/file-urls/batch").body(body).retrieve().body(JsonNode.class));
+        // MinerU rejects the JDK client's chunked JSON request with code -10002.
+        byte[] payload=JSON.writeValueAsBytes(body);
+        var batch=data(api.post().uri("/file-urls/batch").contentType(MediaType.APPLICATION_JSON)
+            .contentLength(payload.length).body(payload).retrieve().body(JsonNode.class));
         String id=batch.path("batch_id").asText();
         if(!id.matches("[a-zA-Z0-9_-]{1,128}"))throw new IOException();
         var put=HttpRequest.newBuilder(signed(batch.path("file_urls").path(0).asText(),true))
