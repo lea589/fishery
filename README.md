@@ -2,7 +2,7 @@
 
 每个阶段的开发、审查、复测、提交和双仓库推送流程见[项目开发与交付规范](AGENTS.md)。
 
-已实现 M12 登录、角色授权、动态导航、用户管理、个人中心、机构、港口、数据字典、系统参数、登录与操作日志、消息中心、M01 渔船档案与设备台账、M02 船员与任职管理、M03 证照台账与到期提醒、M04 合规规则、M05 出海报备与审批、M06 船位监控与风险预警、M07 气象与应急、M08 违规与整改和 M10 监管统计。原型和需求文档位于上级目录。当前工程使用示范船舶数据，不执行真实行政审批。
+已实现 M12 登录、角色授权、动态导航、用户管理、个人中心、机构、港口、数据字典、系统参数、登录与操作日志、消息中心、M01 渔船档案与设备台账、M02 船员与任职管理、M03 证照台账与到期提醒、M04 合规规则、M05 出海报备与审批、M06 船位监控与风险预警、M07 气象与应急、M08 违规与整改、M09-B 法规知识库和 M10 监管统计。原型和需求文档位于上级目录。当前工程使用示范船舶数据，不执行真实行政审批。
 
 ## 在 IDEA 直接启动
 
@@ -52,7 +52,7 @@ npm run dev
 ## MySQL 辅助启动与初始化
 
 IDEA 日常启动不需要脚本。如需在没有环境变量的终端临时输入密码，可以在根目录运行 .\start-mysql.ps1。该脚本使用 dev 环境。启动前确保端口空闲。
-仅全新开发空库按顺序执行 deploy/01_schema.sql 和 deploy/02_dev_seed.sql。已有库不要重复导入这两个文件。新库和旧库均在目标库运行 deploy/03_account_profile.sql，新增个人联系方式和最近登录时间表。随后执行 deploy/04_role_permissions.sql 补齐详情权限，再执行 deploy/05_directory_permissions.sql 初始化机构和港口权限，执行 deploy/06_dictionaries.sql 创建数据字典并补齐权限，执行 deploy/07_platform.sql 补齐系统参数与登录日志权限，再执行 deploy/08_analytics.sql 授予监管统计权限，接着执行 deploy/09_fleet.sql、deploy/10_crew.sql、deploy/11_license.sql、deploy/12_compliance.sql、deploy/13_voyage.sql、deploy/14_tracking.sql、deploy/15_emergency.sql 和 deploy/16_enforcement.sql。MySQL 配置不自动执行任何建表或种子脚本。启动时只读检查数据库名、账号、个人资料、船舶和字典表结构。初始数据包含 staff、west、owner，不包含 admin。
+仅全新开发空库按顺序执行 deploy/01_schema.sql 和 deploy/02_dev_seed.sql。已有库不要重复导入这两个文件。新库和旧库均在目标库运行 deploy/03_account_profile.sql，新增个人联系方式和最近登录时间表。随后执行 deploy/04_role_permissions.sql 补齐详情权限，再执行 deploy/05_directory_permissions.sql 初始化机构和港口权限，执行 deploy/06_dictionaries.sql 创建数据字典并补齐权限，执行 deploy/07_platform.sql 补齐系统参数与登录日志权限，再执行 deploy/08_analytics.sql 授予监管统计权限，接着执行 deploy/09_fleet.sql、deploy/10_crew.sql、deploy/11_license.sql、deploy/12_compliance.sql、deploy/13_voyage.sql、deploy/14_tracking.sql、deploy/15_emergency.sql、deploy/16_enforcement.sql 和 deploy/17_knowledge.sql。MySQL 配置不自动执行任何建表或种子脚本。启动时只读检查数据库名、账号、个人资料、船舶和字典表结构。初始数据包含 staff、west、owner，不包含 admin。
 
 ## 前端开发与验收范围
 
@@ -284,3 +284,14 @@ mvn test "-Dtest=KnowledgeServicesIT#mineru"
 Redis 测试写入随机键，设置 30 秒过期并在读取后删除。MinIO 列举桶，Milvus 列举集合。真实服务测试与常规测试分开统计。此阶段尚无问答页面和真实法规数据。
 
 参考 [Spring AI RAG](https://docs.spring.io/spring-ai/reference/api/retrieval-augmented-generation.html)、[Milvus 混合检索](https://milvus.io/docs/multi-vector-search.md)、[DeepSeek 模型](https://api-docs.deepseek.com/quick_start/pricing/)、[百炼向量和重排序](https://help.aliyun.com/zh/model-studio/embedding-rerank-model) 和 [MinerU 接口](https://mineru.net/doc/docs/)。
+
+## M09-B 法规知识库
+
+已有 01 至 16 的库执行 [17_knowledge.sql](deploy/17_knowledge.sql)，重启后端并重新登录。STAFF 和 ADMIN 初始获得 knowledge:manage，按全平台共享的公开法规管理。船东没有该管理权限。M04 内置教学资料只读。
+
+1. 使用 [M09-A 基础环境](#m09-a-基础环境) 启动中间件。Windows 建议选择 IDEA 中的 Fishery-dev，或在 server 下执行 `mvn spring-boot:run`。自建 Java 17 启动项请加 VM 参数 `-Dfile.encoding=UTF-8`，直接运行 JAR 时将参数放在 `-jar` 前。Milvus SDK 的中文检索依赖 JVM 默认字符集。
+2. 正式入库需 MINERU_API_TOKEN 和 DASHSCOPE_API_KEY，无需 DeepSeek 密钥。缺少密钥时仍可查看已有版本，MinIO 正常时可暂存原件。补齐相应环境变量，重新打开启动器并重启服务后，点击失败版本的「重试」。重试可能产生第三方费用。
+3. 在「智能服务 → 法规知识库」上传可公开的 PDF 或 DOCX，单份最多 30 MB。请勿上传个人证件或内部资料。原件写入 MinIO，后台通过 [MinerU 批量上传接口](https://mineru.net/doc/docs/) 发送并提取 full.md。条款正文经百炼向量化，Milvus 保存稠密向量与 BM25 索引。任务中断超过 20 分钟后可被重新领取。提交同文号、版本和文件摘要时复用记录，原件损坏请用新版本。
+4. 点击「详情」预览 PDF、下载 DOCX，查看章、节、条、清洗后的段落序号与子块。选择同一文号的版本对比，浅黄色标记在另一版本中未出现的正文。父块以条为单位，子块按段落、款项和句子切分，最长 480 个 UTF-16 单元。超长父块按段落分段。仅有 Markdown 时不推断原始 PDF 页码。
+5. 校验块号、父子关系和正文，试查稠密与稀疏索引，成功后自动发布。生效日计入，失效日当天起不可用。同文号的地区固定，已发布的版本号和生效日递增。新版生效日截断旧版有效期，失败不影响旧版。停用新版不恢复已失效版本。失败或停用后可逻辑删除，保留原件、索引和版本号。被规则、违规或问答引用时禁止删除。
+6. 版本是否可见始终以 MySQL 为准。Milvus 的日期记录为入库快照，后续检索须按 MySQL 当前有效版本集合过滤。M09-C 的混合检索及后续问答、评测页面仍待开发。

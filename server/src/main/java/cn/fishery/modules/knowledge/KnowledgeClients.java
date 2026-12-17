@@ -37,7 +37,9 @@ class KnowledgeClients {
     @Bean(destroyMethod="close") @Lazy
     MilvusClientV2 milvusClient(@Value("${fishery.milvus.host}") String host,
                                 @Value("${fishery.milvus.port}") int port){
-        return new MilvusClientV2(ConnectConfig.builder().uri("http://"+host+":"+port).connectTimeoutMs(5000).build());
+        var client=new MilvusClientV2(ConnectConfig.builder().uri("http://"+host+":"+port).connectTimeoutMs(5000).build());
+        client.retryConfig(io.milvus.v2.client.RetryConfig.builder().maxRetryTimes(3).maxRetryTimeoutMs(10000).build());
+        return client;
     }
 
     private RestClient.Builder http(){

@@ -27,8 +27,8 @@ class ComplianceTest extends ApiTestSupport {
             db.update("insert into permission(id,code,name) values(?,?,?)",i,"rule:"+name,name);
             db.update("insert into role_permission(role_id,permission_id) values(1,?)",i++);
         }
-        db.update("insert into doc_version values(1,'模拟',1,'PUBLISHED','2020-01-01',null)");
-        db.update("insert into chunk values(1,1,'CLAUSE','模拟条款','测试原文')");
+        db.update("insert into doc_version(id,title,revision,status,valid_from,valid_to) values(1,'模拟',1,'PUBLISHED','2020-01-01',null)");
+        db.update("insert into chunk(id,doc_id,strategy,clause,content) values(1,1,'CLAUSE','模拟条款','测试原文')");
         staff=login("staff");
     }
     ResultActions send(String path,String body)throws Exception{

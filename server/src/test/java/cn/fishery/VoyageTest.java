@@ -27,8 +27,8 @@ class VoyageTest extends ApiTestSupport {
             if(i<92)db.update("insert into role_permission(role_id,permission_id) values(2,?)",i);
             i++;
         }
-        db.update("insert into doc_version values(1,'测试',1,'PUBLISHED','2020-01-01',null)");
-        db.update("insert into chunk values(1,1,'CLAUSE','教学','原文')");
+        db.update("insert into doc_version(id,title,revision,status,valid_from,valid_to) values(1,'测试',1,'PUBLISHED','2020-01-01',null)");
+        db.update("insert into chunk(id,doc_id,strategy,clause,content) values(1,1,'CLAUSE','教学','原文')");
         db.update("""
             insert into rule_version(code,name,revision,priority,decision,conditions,guidance,chunk_id,status,valid_from)
             values('R-002','捕捞许可',1,1,'DENY','{"types":[],"logic":"ANY","terms":[{"field":"fishing","op":"LT","threshold":1}],"entry":"证照台账"}','换证',1,'PUBLISHED','2020-01-01')

@@ -220,8 +220,8 @@ CREATE TABLE vessel_zone(max_distance_m DECIMAL(13,2),vessel_id BIGINT,fence_id 
 CREATE TABLE attachment(id BIGINT AUTO_INCREMENT PRIMARY KEY,object_key VARCHAR(255) UNIQUE,file_name VARCHAR(255),sha256 VARCHAR(64),uploader_id BIGINT);
 CREATE TABLE equipment_document(attachment_id BIGINT PRIMARY KEY,content BLOB);
 CREATE TABLE equipment(id BIGINT AUTO_INCREMENT PRIMARY KEY,vessel_id BIGINT,code VARCHAR(48),category VARCHAR(48),quantity INT,available INT,expires_on DATE,verifier_id BIGINT,file_id BIGINT,version INT DEFAULT 0,UNIQUE(vessel_id,code));
-CREATE TABLE doc_version(id BIGINT PRIMARY KEY,title VARCHAR(200),revision INT,status VARCHAR(24),valid_from DATE,valid_to DATE);
-CREATE TABLE chunk(id BIGINT PRIMARY KEY,doc_id BIGINT,strategy VARCHAR(32),clause VARCHAR(160),content TEXT);
+CREATE TABLE doc_version(id BIGINT AUTO_INCREMENT PRIMARY KEY,doc_code VARCHAR(64),region VARCHAR(48),file_id BIGINT,version INT DEFAULT 0,unique(doc_code,revision),title VARCHAR(200),revision INT,status VARCHAR(24),valid_from DATE,valid_to DATE);
+CREATE TABLE chunk(id BIGINT AUTO_INCREMENT PRIMARY KEY,ordinal_no INT,locator TEXT,metadata TEXT,doc_id BIGINT,strategy VARCHAR(32),clause VARCHAR(160),content TEXT);
 CREATE TABLE rule_version(id BIGINT AUTO_INCREMENT PRIMARY KEY,code VARCHAR(32),name VARCHAR(96),revision INT,priority INT,decision VARCHAR(12),
  conditions TEXT,guidance VARCHAR(255),chunk_id BIGINT,status VARCHAR(24),valid_from DATETIME,valid_to DATETIME,version INT DEFAULT 0,unique(code,revision));
 CREATE TABLE compliance_preview(id BIGINT AUTO_INCREMENT PRIMARY KEY,vessel_id BIGINT,actor_id BIGINT,checked_at DATETIME,snapshot TEXT);
@@ -266,3 +266,6 @@ CREATE TABLE IF NOT EXISTS violation_source (
   FOREIGN KEY(violation_id) REFERENCES violation(id),
   FOREIGN KEY(kind_id) REFERENCES penalty_kind(id)
 );
+
+CREATE TABLE ingest_job(id BIGINT AUTO_INCREMENT PRIMARY KEY,doc_id BIGINT,stage VARCHAR(32),status VARCHAR(24),config TEXT,counts TEXT,error_text TEXT,version INT DEFAULT 0,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE qa_source(id BIGINT AUTO_INCREMENT PRIMARY KEY,chunk_id BIGINT);

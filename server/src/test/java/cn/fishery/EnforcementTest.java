@@ -35,8 +35,8 @@ class EnforcementTest extends ApiTestSupport {
         }
         staff=login("staff");owner=login("owner");west=login("west");
         db.update("insert into penalty_kind(id,port_id,name,vessel_type,points,valid_from) values(1,1,'A','*',9,'2020-01-01'),(2,1,'B','*',3,'2020-01-01')");
-        db.update("insert into doc_version values(1,'测试',1,'PUBLISHED','2020-01-01',null)");
-        db.update("insert into chunk values(1,1,'CLAUSE','教学','原文')");
+        db.update("insert into doc_version(id,title,revision,status,valid_from,valid_to) values(1,'测试',1,'PUBLISHED','2020-01-01',null)");
+        db.update("insert into chunk(id,doc_id,strategy,clause,content) values(1,1,'CLAUSE','教学','原文')");
     }
     ResultActions postAs(MockHttpSession actor,String url,String key,String body)throws Exception{
         var csrf=mvc.perform(get("/api/v1/csrf").session(actor)).andReturn();

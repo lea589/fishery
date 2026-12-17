@@ -23,6 +23,7 @@ const labels:Record<string,string>=login?{LOGIN_OK:'登录成功',LOGIN_FAILED:'
   VOYAGE_REQUEST_REVIEW:'申请复核',VOYAGE_RECHECK:'复核重算',VOYAGE_RETURN:'退回报备',VOYAGE_APPROVE:'批准报备',
   VOYAGE_CANCEL:'取消航次',VOYAGE_WITHDRAW:'撤回',VOYAGE_DEPART:'确认出港',VOYAGE_ARRIVE:'回港申报',
   VOYAGE_CLOSE:'核销航次',VOYAGE_REJECT_ARRIVAL:'退回回港申报',
+  DOC_UPLOAD:'上传法规',DOC_PUBLISH:'法规自动发布',DOC_RETRY:'重试入库',DOC_DISABLE:'停用法规',DOC_DELETE:'删除法规',
   RULE_DRAFT:'保存规则草稿',RULE_PUBLISH:'发布规则',RULE_DISABLE:'停用规则',RULE_CHECK:'船舶预检',
   LICENSE_ADD:'录入证照',LICENSE_RENEW:'换证登记',LICENSE_VERIFY:'核验证照',LICENSE_REVOKE:'撤销证照',LICENSE_FILE:'下载证照原件',
   CREW_CREATE:'新增船员',CREW_EDIT:'编辑船员',CREW_CERT:'核验船员证照',CREW_FILE:'下载船员凭证',CREW_REVEAL:'查看完整船员信息',

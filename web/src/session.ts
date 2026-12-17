@@ -11,7 +11,7 @@ export const useSession=defineStore('session',()=>{
       options.method='POST'
       const headers=new Headers({'X-CSRF-TOKEN':csrf.token})
       if(key)headers.set('Idempotency-Key',key)
-      if(body instanceof URLSearchParams) options.body=body
+      if(body instanceof URLSearchParams || body instanceof FormData) options.body=body
       else {headers.set('Content-Type','application/json');options.body=JSON.stringify(body)}
       options.headers=headers
     }
