@@ -3,6 +3,8 @@ import {computed,ref} from 'vue'
 import {ElSelect,ElOption,ElTag} from 'element-plus'
 import {states,actions,time,type Detail,type Options} from './types'
 import {labels,tone} from '../compliance/types'
+import {useSession} from '../session'
+const auth=useSession()
 const props=defineProps<{detail:Detail;options:Options}>()
 const d=props.detail,t=d.trip
 const port=(id:number)=>props.options.ports.find(p=>p.id===id)?.name||'—'
@@ -76,7 +78,10 @@ function select(id:number){selected.value=id;historical.value=!!old.value}
           <p v-if="h.outcome==='HIT'" class="warn">{{h.rule.conditions.entry}} · {{h.rule.guidance}}</p>
         </details>
         <details :key="audit.id"><summary>查看当时的资料来源</summary>
-          <p v-for="(s,i) in snapshot.facts.sources" :key="i">{{s}}</p>
+          <p v-for="(s,i) in snapshot.facts.sources" :key="i">
+            <RouterLink v-if="s.startsWith('气象事件 #')&&auth.user?.permissions.includes('emergency:manage')" :to="{path:'/emergency',query:{weather:s.split('#')[1].split(' ')[0]}}">{{s}} →</RouterLink>
+            <template v-else>{{s}}</template>
+          </p>
         </details>
       </template>
       <p v-else>尚未核验。选择本次出航人员后可预检，正式提交时将重新核验。</p>

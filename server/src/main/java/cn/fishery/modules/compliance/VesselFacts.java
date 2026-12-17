@@ -16,7 +16,10 @@ public class VesselFacts {
     record Doc(long id,String kind,int revision,String status,LocalDate end,String scope){}
     private final JdbcTemplate db;
     private final LicenseFiles files;
-    VesselFacts(JdbcTemplate db,LicenseFiles files){this.db=db;this.files=files;}
+    private final cn.fishery.modules.emergency.WeatherMatch warnings;
+    VesselFacts(JdbcTemplate db,LicenseFiles files,cn.fishery.modules.emergency.WeatherMatch warnings){
+        this.db=db;this.files=files;this.warnings=warnings;
+    }
     List<Ship> ships(long actor){
         return db.query("""
             select v.id,concat(v.vessel_no,' · ',v.name),v.vessel_type,v.tonnage,v.power_kw,v.operation_type,v.version
@@ -38,9 +41,9 @@ public class VesselFacts {
         return selected;
     }
     Facts collect(Ship s,LocalDateTime at){
-        return collect(s,at,null);
+        return collect(s,at,null,db.queryForObject("select port_id from vessel where id=?",Long.class,s.id()),null,"");
     }
-    public Facts collect(Ship s,LocalDateTime at,Set<Long> selected){
+    public Facts collect(Ship s,LocalDateTime at,Set<Long> selected,long port,LocalDateTime end,String zone){
         var day=at.toLocalDate();
         var values=new EnumMap<Field,Integer>(Field.class);
         var sources=new ArrayList<String>();
@@ -77,9 +80,13 @@ public class VesselFacts {
             where v.vessel_id=? and l.period_year=? order by l.id
             """,r->{values.merge(points,r.getInt(2),Math::addExact);sources.add("记分流水 #"+r.getLong(1)+" · "+r.getInt(2)+" 分");},s.id(),day.getYear());
         values.put(weather,0);
+        for(var w:warnings.applicable(s.id(),port,at,end,zone)){
+            values.merge(weather,w.severity(),Math::max);
+            sources.add("气象事件 #"+w.id()+" "+w.source()+" V"+w.revision()+" · "+w.severity()+" 级");
+        }
         db.query("""
             select w.id,w.revision,w.severity from weather w join weather_target t on w.id=t.weather_id
-            where t.vessel_id=? and w.start_at<=? and w.end_at>?
+            where not exists(select 1 from weather_scope ws where ws.weather_id=w.id) and t.vessel_id=? and w.start_at<=? and w.end_at>?
             and not exists(select 1 from weather n where n.source_no=w.source_no and n.revision>w.revision)
             order by w.id
             """,r->{values.merge(weather,r.getInt(3),Math::max);sources.add("气象事件 #"+r.getLong(1)+" V"+r.getInt(2)+" · "+r.getInt(3)+" 级");},s.id(),at,at);

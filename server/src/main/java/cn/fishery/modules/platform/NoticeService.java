@@ -13,7 +13,7 @@ import static org.springframework.http.HttpStatus.*;
 
 @Service
 class NoticeService {
-    enum Kind { ACCOUNT, ACCESS, SETTING, LICENSE, VOYAGE, TRACKING }
+    enum Kind { ACCOUNT, ACCESS, SETTING, LICENSE, VOYAGE, TRACKING, WEATHER, INCIDENT }
     record Body(Kind type,String title,String text,String key,String scope) {}
     record Item(String id,Body body,String created,String readAt,String confirmedAt,boolean canOpen) {}
     private final JdbcTemplate db;
@@ -71,6 +71,8 @@ class NoticeService {
         var items=db.query("select id,body,created_at,read_at,confirmed_at"+where+" order by id desc limit ? offset ?",(r,i)->{
             var body=decode(r.getString(2));
             return new Item(r.getString(1),body,r.getString(3),r.getString(4),r.getString(5),
+                    body.type()==Kind.WEATHER?false:
+                    body.type()==Kind.INCIDENT?viewer.permissions().contains("emergency:manage"):
                     body.type()==Kind.TRACKING?viewer.permissions().contains("tracking:read"):
                     body.type()==Kind.VOYAGE?viewer.permissions().contains("voyage:read"):
                     body.type()==Kind.LICENSE?viewer.permissions().contains("license:read"):body.type()!=Kind.SETTING||scopes.contains(body.scope()));
@@ -82,7 +84,7 @@ class NoticeService {
     public Result mark(String user,long id,boolean confirm) {
         var body=db.queryForList("select body from notice where user_id=? and id=? and status='SENT' for update",
                 String.class,user,id).stream().findFirst().orElseThrow(()->new ResponseStatusException(NOT_FOUND,"消息不存在"));
-        if(confirm&&decode(body).type()!=Kind.ACCESS)
+        if(confirm&&!Set.of(Kind.ACCESS,Kind.WEATHER).contains(decode(body).type()))
             throw new ResponseStatusException(BAD_REQUEST,"该消息无需确认");
         String field=confirm?"confirmed_at":"read_at";
         int changed=db.update("update notice set "+field+"=current_timestamp(3),version=version+1 where id=? and user_id=? and "+field+" is null",id,user);

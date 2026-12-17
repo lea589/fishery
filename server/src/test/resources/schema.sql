@@ -207,7 +207,7 @@ CREATE TABLE certificate(id BIGINT AUTO_INCREMENT PRIMARY KEY,version INT DEFAUL
 CREATE TABLE voyage(id BIGINT AUTO_INCREMENT PRIMARY KEY,version INT DEFAULT 0,plan TEXT,depart_port_id BIGINT,return_port_id BIGINT,actual_port_id BIGINT,departed_at DATETIME,arrived_at DATETIME,vessel_id BIGINT,port_id BIGINT,state VARCHAR(24),applicant_id BIGINT,plan_start DATETIME,plan_end DATETIME,voyage_no VARCHAR(40));
 CREATE TABLE audit_run(id BIGINT AUTO_INCREMENT PRIMARY KEY,declaration_id BIGINT,rule_set VARCHAR(64),facts TEXT,voyage_id BIGINT,checked_at DATETIME,stage VARCHAR(24),decision VARCHAR(24));
 CREATE TABLE alert(status VARCHAR(24),id BIGINT AUTO_INCREMENT PRIMARY KEY,version INT DEFAULT 0,fence_id BIGINT,last_at DATETIME,recovered_at DATETIME,occurrences INT,evidence TEXT,handler_id BIGINT,finding TEXT,voyage_id BIGINT,kind VARCHAR(32),first_at DATETIME);
-CREATE TABLE incident(id BIGINT PRIMARY KEY,vessel_id BIGINT,alert_id BIGINT,reported_at DATETIME,deadline DATETIME,responded_at DATETIME);
+CREATE TABLE incident(id BIGINT AUTO_INCREMENT PRIMARY KEY,weather_id BIGINT,summary TEXT,severity INT,handler_id BIGINT,status VARCHAR(24),version INT DEFAULT 0,vessel_id BIGINT,alert_id BIGINT,reported_at DATETIME,deadline DATETIME,responded_at DATETIME);
 CREATE TABLE violation(id BIGINT PRIMARY KEY,vessel_id BIGINT,voyage_id BIGINT,alert_id BIGINT,kind VARCHAR(48),happened_at DATETIME,status VARCHAR(24));
 
 CREATE TABLE crew(id BIGINT AUTO_INCREMENT PRIMARY KEY,name VARCHAR(64),doc_type VARCHAR(32),doc_digest VARCHAR(64),
@@ -226,8 +226,12 @@ CREATE TABLE rule_version(id BIGINT AUTO_INCREMENT PRIMARY KEY,code VARCHAR(32),
  conditions TEXT,guidance VARCHAR(255),chunk_id BIGINT,status VARCHAR(24),valid_from DATETIME,valid_to DATETIME,version INT DEFAULT 0,unique(code,revision));
 CREATE TABLE compliance_preview(id BIGINT AUTO_INCREMENT PRIMARY KEY,vessel_id BIGINT,actor_id BIGINT,checked_at DATETIME,snapshot TEXT);
 CREATE TABLE score_log(id BIGINT PRIMARY KEY,violation_id BIGINT,period_year INT,delta INT);
-CREATE TABLE weather(id BIGINT PRIMARY KEY,source_no VARCHAR(64),revision INT,start_at DATETIME,end_at DATETIME,severity INT);
-CREATE TABLE weather_target(weather_id BIGINT,vessel_id BIGINT);
+CREATE TABLE weather(id BIGINT AUTO_INCREMENT PRIMARY KEY,kind VARCHAR(32),area TEXT,body TEXT,source_no VARCHAR(64),revision INT,start_at DATETIME,end_at DATETIME,severity INT);
+CREATE TABLE weather_target(weather_id BIGINT,vessel_id BIGINT,voyage_id BIGINT,reason VARCHAR(128),unique(weather_id,vessel_id));
+CREATE TABLE weather_scope(weather_id BIGINT PRIMARY KEY,port_id BIGINT,issuer_id BIGINT,released_at DATETIME);
+CREATE TABLE incident_scope(incident_id BIGINT PRIMARY KEY,port_id BIGINT,location_text VARCHAR(160));
+CREATE TABLE incident_step(id BIGINT AUTO_INCREMENT PRIMARY KEY,incident_id BIGINT,actor_id BIGINT,action VARCHAR(32),detail TEXT,file_id BIGINT,created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE incident_document(attachment_id BIGINT PRIMARY KEY,content BLOB);
 CREATE TABLE rectification(id BIGINT PRIMARY KEY,vessel_id BIGINT,closed_at DATETIME,status VARCHAR(24));
 CREATE TABLE audit_hit(audit_id BIGINT,rule_id BIGINT,outcome VARCHAR(24),evidence TEXT);
 CREATE TABLE declaration(id BIGINT AUTO_INCREMENT PRIMARY KEY,voyage_id BIGINT,revision INT,form_json TEXT,submitted_at DATETIME,status VARCHAR(24),version INT DEFAULT 0,unique(voyage_id,revision));

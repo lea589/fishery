@@ -73,6 +73,23 @@ class VoyageTest extends ApiTestSupport {
         submit(2,"PENDING");
         assertEquals(2,db.queryForObject("select count(*) from declaration",Integer.class));
     }
+    @Test void warningDuringVoyageBlocksDepartureEvenBeforeNotification()throws Exception{
+        db.update("""
+            insert into rule_version(code,name,revision,priority,decision,conditions,guidance,chunk_id,status,valid_from)
+            values('R-008','橙色预警',1,80,'DENY','{"types":[],"logic":"ANY","terms":[{"field":"weather","op":"GE","threshold":3}],"entry":"气象事件"}','核对预警',1,'PUBLISHED','2020-01-01')
+            """);
+        submit(0,"PENDING");
+        act(staff,"APPROVE",1,"").andExpect(status().isOk());
+        var start=LocalDateTime.now(ZoneId.of("Asia/Shanghai")).plusHours(2);
+        db.update("""
+            insert into weather(id,source_no,revision,kind,severity,start_at,end_at,area,body)
+            values(27,'1:STORM',1,'台风',3,?,?,'{"ground":"雷州湾"}','教学演练')
+            """,start,start.plusHours(1));
+        db.update("insert into weather_scope(weather_id,port_id,issuer_id) values(27,1,1)");
+        act(staff,"DEPART",2,"").andExpect(jsonPath("$.data.state").value("CORRECTION"))
+            .andExpect(jsonPath("$.data.audit.decision").value("DENY"));
+        assertEquals(0,db.queryForObject("select count(*) from voyage_crew",Integer.class));
+    }
     @Test void approvalGuardAndRevocation()throws Exception{
         submit(0,"PENDING");
         act(staff,"APPROVE",1,"").andExpect(status().isOk());

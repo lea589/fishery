@@ -134,7 +134,9 @@ public class VoyageCommands {
                     db.update("update voyage set applicant_id=? where id=?",a.id(),t.id());
                 }
                 try{
-                    var input=facts.collect(b.ship(),at,selected);
+                    // Serialize warning publication/release with final departure checks.
+                    db.queryForList("select id from permission where code='emergency:manage' for update");
+                    var input=facts.collect(b.ship(),at,selected,t.port(),local(p.end()),p.zone());
                     receipt=engine.record(t.id(),pre?null:declaration,op,b.ship().name(),b.ship().version(),at,input,Map.of("plan",p,"members",roster),valid);
                 }catch(RuntimeException ex){
                     throw new ResponseStatusException(SERVICE_UNAVAILABLE,"核验服务异常，航次未变更",ex);

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,ref,onMounted,onUnmounted,watch} from 'vue'
-import {useRoute} from 'vue-router'
+import {useRoute,useRouter} from 'vue-router'
 import {ElButton,ElDialog,ElInput,ElMessage,ElMessageBox,ElSlider,ElTag} from 'element-plus'
 import {useSession} from './session'
 import AmapView from './AmapView.vue'
@@ -17,7 +17,7 @@ interface Risk{id:number;kind:string;status:string;handler_id:number;display_nam
 interface Area{id:number;name:string;kind:string;code:string;revision:number;start:string;end:string;shape:{type:string;coordinates:any;geometry?:Area['shape']}}
 interface Data{fleet:Ship[];fences:Area[];time:string}
 interface Detail{points:Fix[];alerts:Risk[];minutes:number}
-const auth=useSession(),route=useRoute(),api='/tracking'
+const router=useRouter(),auth=useSession(),route=useRoute(),api='/tracking'
 const can=(key:string)=>auth.user?.permissions.includes('tracking:'+key)
 const data=ref<Data>(),info=ref<Detail>(),selected=ref(Number(route.query.id)||0)
 const query=ref(''),port=ref(''),risk=ref(''),history=ref(false),error=ref('')
@@ -232,6 +232,7 @@ async function handle(a:Risk,action:string){
         <div v-if="a.recovered_at">恢复 {{time(a.recovered_at)}}</div>
         <div v-if="a.finding">{{a.finding}}</div>
         <div v-if="a.evidence?.details">{{evidence(a.evidence.details)}}</div>
+        <ElButton v-if="!replay&&ship.staff&&auth.user?.permissions.includes('emergency:manage')&&!['DISMISSED','CLOSED','RESOLVED'].includes(a.status)" link type="primary" @click="router.push({path:'/emergency',query:{alert:a.id}})">应急上报</ElButton>
         <ElButton v-if="a.evidence?.first" link type="primary" @click="locate(a)">定位首点</ElButton>
         <ElButton v-if="manage&&a.status==='OPEN'" link type="primary" @click="handle(a,'CLAIM')">认领</ElButton>
         <template v-if="manage&&a.status==='CLAIMED'&&String(a.handler_id)===auth.user?.id">

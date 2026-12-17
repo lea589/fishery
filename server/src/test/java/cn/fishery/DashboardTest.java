@@ -36,7 +36,7 @@ class DashboardTest extends ApiTestSupport {
     @Test void events() throws Exception {
         db.update("insert into alert(id,voyage_id,kind,first_at) values(1,1,'OFFLINE','2025-01-01'),(2,1,'BOUNDARY','2025-01-02'),(3,1,'OFFLINE','2025-02-01')");
         db.update("""
-            insert into incident values(1,1,1,'2025-01-01','2025-01-02','2025-01-02'),
+            insert into incident(id,vessel_id,alert_id,reported_at,deadline,responded_at) values(1,1,1,'2025-01-01','2025-01-02','2025-01-02'),
             (2,1,null,'2025-01-02','2025-01-03',null),(3,1,null,'2025-01-31','2025-02-01',null)
             """);
         db.update("""

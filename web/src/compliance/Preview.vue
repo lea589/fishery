@@ -91,7 +91,10 @@ onMounted(()=>load())
           <p v-else>关联资料 · {{current.rule.conditions.entry}}（见下方快照）</p>
         </template>
         <details :key="id+'-'+current.rule.id" :open="current.outcome==='HIT'&&['uninsured','unfit','tasks','points','weather'].some(f=>current?.rule.conditions.terms.some(t=>t.field===f))"><summary>资料快照 · 船舶 V{{snapshot.version}} · 规则集 {{snapshot.ruleSet.slice(0,12)}}</summary>
-          <p v-for="(s,i) in snapshot.facts.sources" :key="i">{{s}}</p>
+          <p v-for="(s,i) in snapshot.facts.sources" :key="i">
+            <RouterLink v-if="s.startsWith('气象事件 #')&&auth.user?.permissions.includes('emergency:manage')" :to="{path:'/emergency',query:{weather:s.split('#')[1].split(' ')[0]}}">{{s}} →</RouterLink>
+            <template v-else>{{s}}</template>
+          </p>
           <p v-if="!snapshot.facts.sources.length">未查到关联资料</p>
         </details>
       </article>

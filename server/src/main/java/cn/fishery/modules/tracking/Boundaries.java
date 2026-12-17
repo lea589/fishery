@@ -4,9 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import org.locationtech.jts.geom.*;
 import java.util.*;
 
-final class Boundaries {
+public final class Boundaries {
     static final GeometryFactory FACTORY=new GeometryFactory();
-    static Geometry read(JsonNode data,boolean coast){
+    public static Geometry read(JsonNode data,boolean coast){
         if("Feature".equals(data.path("type").asText()))data=data.path("geometry");
         var c=data.path("coordinates");
         Geometry g=switch(data.path("type").asText()){

@@ -28,7 +28,7 @@ public class ParameterService {
         new Spec("notice.page_size","消息中心每页条数","条",10,5,50,false,"消息中心"),
         new Spec("certificate.remind_days","证照到期提前提醒","天",30,1,365,true,"证照台账"),
         new Spec("track.offline_minutes","船位失联判定时长","分钟",5,1,1440,true,"船位监控"),
-        new Spec("emergency.response_minutes","应急首次响应时限","分钟",10,1,1440,true,"预留 · M07")
+        new Spec("emergency.response_minutes","高等级应急首响时限","分钟",10,1,1440,true,"应急工单")
     );
 
     private final JdbcTemplate db;
@@ -110,6 +110,8 @@ public class ParameterService {
         return new Row(spec,value,source,latest==null?0:latest.revision(),current,
                 latest!=null&&latest.effective().isAfter(time)?latest:null);
     }
+
+    public int responseMinutes(String port){return resolve(spec("emergency.response_minutes"),"PORT:"+port,now()).value();}
 
     public int offlineMinutes(String port){return resolve(spec("track.offline_minutes"),"PORT:"+port,now()).value();}
 
