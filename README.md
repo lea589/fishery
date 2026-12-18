@@ -52,7 +52,7 @@ npm run dev
 ## MySQL 辅助启动与初始化
 
 IDEA 日常启动不需要脚本。如需在没有环境变量的终端临时输入密码，可以在根目录运行 .\start-mysql.ps1。该脚本使用 dev 环境。启动前确保端口空闲。
-仅全新开发空库按顺序执行 deploy/01_schema.sql 和 deploy/02_dev_seed.sql。已有库不要重复导入这两个文件。新库和旧库均在目标库运行 deploy/03_account_profile.sql，新增个人联系方式和最近登录时间表。随后执行 deploy/04_role_permissions.sql 补齐详情权限，再执行 deploy/05_directory_permissions.sql 初始化机构和港口权限，执行 deploy/06_dictionaries.sql 创建数据字典并补齐权限，执行 deploy/07_platform.sql 补齐系统参数与登录日志权限，再执行 deploy/08_analytics.sql 授予监管统计权限，接着执行 deploy/09_fleet.sql、deploy/10_crew.sql、deploy/11_license.sql、deploy/12_compliance.sql、deploy/13_voyage.sql、deploy/14_tracking.sql、deploy/15_emergency.sql、deploy/16_enforcement.sql 和 deploy/17_knowledge.sql。MySQL 配置不自动执行任何建表或种子脚本。启动时只读检查数据库名、账号、个人资料、船舶和字典表结构。初始数据包含 staff、west、owner，不包含 admin。
+仅全新开发空库按顺序执行 deploy/01_schema.sql 和 deploy/02_dev_seed.sql。已有库不要重复导入这两个文件。新库和旧库均在目标库运行 deploy/03_account_profile.sql，新增个人联系方式和最近登录时间表。随后执行 deploy/04_role_permissions.sql 补齐详情权限，再执行 deploy/05_directory_permissions.sql 初始化机构和港口权限，执行 deploy/06_dictionaries.sql 创建数据字典并补齐权限，执行 deploy/07_platform.sql 补齐系统参数与登录日志权限，再执行 deploy/08_analytics.sql 授予监管统计权限，接着执行 deploy/09_fleet.sql、deploy/10_crew.sql、deploy/11_license.sql、deploy/12_compliance.sql、deploy/13_voyage.sql、deploy/14_tracking.sql、deploy/15_emergency.sql、deploy/16_enforcement.sql、deploy/17_knowledge.sql 和 deploy/18_chat.sql。MySQL 配置不自动执行任何建表或种子脚本。启动时只读检查数据库名、账号、个人资料、船舶和字典表结构。初始数据包含 staff、west、owner，不包含 admin。
 
 ## 前端开发与验收范围
 
@@ -298,6 +298,15 @@ Redis 测试写入随机键，设置 30 秒过期并在读取后删除。MinIO �
 
 ## M09-C 法规混合检索
 
-后端内部检索器默认只查全国法规，指定地区时同时查全国和该地区。稠密向量与 BM25 各取前 20 条，RRF 融合前 10 条交百炼重排，前 5 条按父条款去重。任一路失败会标记降级，两路均失败时返回不可用，重排失败时沿用融合排名。尚未开放聊天入口。
+后端内部检索器默认只查全国法规，指定地区时同时查全国和该地区。稠密向量与 BM25 各取前 20 条，RRF 融合前 10 条交百炼重排，前 5 条按父条款去重。任一路失败会标记降级，两路均失败时返回不可用，重排失败时沿用融合排名。聊天入口见下节。
 
 在 server 目录执行 `mvn test "-Dtest=HybridRetrievalTest"` 可离线检查。真实联调需启动本机 Milvus 并配置百炼密钥，执行 `mvn test "-Dtest=HybridRetrievalIT"`。该命令使用隔离 H2 库和随机临时集合，向百炼发送模拟条款和问题，可能计费。
+
+## M09-D 法规问答
+
+已有 01 至 17 的库执行 [18_chat.sql](deploy/18_chat.sql)。脚本增加会话内唯一请求号，首次给 STAFF、OWNER 和 ADMIN 授予 knowledge:chat。重启后端，在 web 目录执行 `npm ci` 安装依赖，启动前端后重新登录。进入「智能服务 → 法规问答」。密钥使用环境变量 DEEPSEEK_API_KEY 和 DASHSCOPE_API_KEY（也可用 ali_api）。
+
+- 仅查公开法规和办理流程。默认全国，指定地区时含全国与该地区。首次发送后保存会话，支持按标题搜索、改名。重新生成保留原轮次，删除会话会删除对应问答和来源。停止后保留已经核验写入的段落，异常退出的任务在四分钟后重新打开时标记已停止。
+- 问题、必要的同地区追问上下文及候选法规可能发送给百炼和 DeepSeek。请勿输入个人或内部信息。无有效法规时提示缺少依据。具体船舶查询在 E 阶段接入。
+- 可在法规更新前后分别提问，核对新回答来源及历史原文。编号核验只检查来源范围，条款是否支持结论仍需核对。
+- 在 server 下执行 `mvn test "-Dtest=ChatTest"` 离线验证。可选 `mvn test "-Dtest=LegalAnswerIT"` 会向 DeepSeek 发送一次模拟问题和条款，可能计费。

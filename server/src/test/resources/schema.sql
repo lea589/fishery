@@ -268,4 +268,6 @@ CREATE TABLE IF NOT EXISTS violation_source (
 );
 
 CREATE TABLE ingest_job(id BIGINT AUTO_INCREMENT PRIMARY KEY,doc_id BIGINT,stage VARCHAR(32),status VARCHAR(24),config TEXT,counts TEXT,error_text TEXT,version INT DEFAULT 0,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE qa_source(id BIGINT AUTO_INCREMENT PRIMARY KEY,chunk_id BIGINT);
+CREATE TABLE qa_session(id BIGINT AUTO_INCREMENT PRIMARY KEY,user_id BIGINT,title VARCHAR(128),version INT DEFAULT 0,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE qa_turn(id BIGINT AUTO_INCREMENT PRIMARY KEY,session_id BIGINT,seq INT,question TEXT,answer TEXT,trace TEXT,status VARCHAR(24),request_key CHAR(36),created_at DATETIME DEFAULT CURRENT_TIMESTAMP,unique(session_id,seq),unique(session_id,request_key));
+CREATE TABLE qa_source(id BIGINT AUTO_INCREMENT PRIMARY KEY,chunk_id BIGINT,turn_id BIGINT,rank_no INT,excerpt TEXT,unique(turn_id,rank_no));
