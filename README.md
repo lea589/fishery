@@ -52,7 +52,7 @@ npm run dev
 ## MySQL 辅助启动与初始化
 
 IDEA 日常启动不需要脚本。如需在没有环境变量的终端临时输入密码，可以在根目录运行 .\start-mysql.ps1。该脚本使用 dev 环境。启动前确保端口空闲。
-仅全新开发空库按顺序执行 deploy/01_schema.sql 和 deploy/02_dev_seed.sql。已有库不要重复导入这两个文件。新库和旧库均在目标库运行 deploy/03_account_profile.sql，新增个人联系方式和最近登录时间表。随后执行 deploy/04_role_permissions.sql 补齐详情权限，再执行 deploy/05_directory_permissions.sql 初始化机构和港口权限，执行 deploy/06_dictionaries.sql 创建数据字典并补齐权限，执行 deploy/07_platform.sql 补齐系统参数与登录日志权限，再执行 deploy/08_analytics.sql 授予监管统计权限，接着执行 deploy/09_fleet.sql、deploy/10_crew.sql、deploy/11_license.sql、deploy/12_compliance.sql、deploy/13_voyage.sql、deploy/14_tracking.sql、deploy/15_emergency.sql、deploy/16_enforcement.sql、deploy/17_knowledge.sql 和 deploy/18_chat.sql。MySQL 配置不自动执行任何建表或种子脚本。启动时只读检查数据库名、账号、个人资料、船舶和字典表结构。初始数据包含 staff、west、owner，不包含 admin。
+仅全新开发空库按顺序执行 deploy/01_schema.sql 和 deploy/02_dev_seed.sql。已有库不要重复导入这两个文件。新库和旧库均在目标库运行 deploy/03_account_profile.sql，新增个人联系方式和最近登录时间表。随后执行 deploy/04_role_permissions.sql 补齐详情权限，再执行 deploy/05_directory_permissions.sql 初始化机构和港口权限，执行 deploy/06_dictionaries.sql 创建数据字典并补齐权限，执行 deploy/07_platform.sql 补齐系统参数与登录日志权限，再执行 deploy/08_analytics.sql 授予监管统计权限，接着执行 deploy/09_fleet.sql、deploy/10_crew.sql、deploy/11_license.sql、deploy/12_compliance.sql、deploy/13_voyage.sql、deploy/14_tracking.sql、deploy/15_emergency.sql、deploy/16_enforcement.sql、deploy/17_knowledge.sql、deploy/18_chat.sql 和 deploy/19_evaluation.sql。MySQL 配置不自动执行任何建表或种子脚本。启动时只读检查数据库名、账号、个人资料、船舶和字典表结构。初始数据包含 staff、west、owner，不包含 admin。
 
 ## 前端开发与验收范围
 
@@ -321,3 +321,25 @@ Redis 测试写入随机键，设置 30 秒过期并在读取后删除。MinIO �
 4. 业务请求按关键词识别。选择船舶时优先走业务查询，建议每次询问一艘船和一个主题。法规与业务混合时按业务主题检索法规，历史审核仅用当时快照。请勿输入个人隐私，未识别为业务的问题可能进入在线法规问答。
 
 在 server 执行 `mvn test "-Dtest=BusinessFactsTest,ChatTest"` 做离线验证。显式运行 `mvn test "-Dtest=VesselToolIT"` 会向 DeepSeek 发送一次模拟查询主题，可能计费。
+
+## M09-F 检索评测
+
+已执行 01 至 18 的库运行 [19_evaluation.sql](deploy/19_evaluation.sql)。首次授予 STAFF、ADMIN 独立的 knowledge:evaluate 权限。每人只能查看、停止、导出和重跑自己的实验。需重启服务、重新登录，进入「智能服务 → 检索评测」。
+
+1. 启动 M09 中间件，配置百炼密钥，先完成至少一份法规的入库与发布。评测不需要 DeepSeek。选择「查询条款编号」，按地区、标题、条号或原文查找父块 ID。地区默认全国，其他地区包含全国及指定地区。
+2. 选择「新建评测」，导入 UTF-8 JSON 或粘贴内容。每组 1 至 200 道不同问题，每题最多 2000 字，gold 最多 50 个不同父块 ID。无依据题显式填空数组。下例的 9010 是占位值，须替换为当前语料的真实父块编号。
+3. 确认费用后运行。每题共用一次向量化和双路召回，有候选且两路正常时才调用重排。停止不撤回已发出的请求。缺少密钥、服务不可用和部分降级会影响可用组数，请检查各组失败数。
+4. 查看四组指标、整链耗时和逐题前五名。指标 CSV 提供四位小数的汇总对照表，完整 JSON 包含测试集、实验配置、原始数值、命中片段和失败标记。页面可用「同配置重跑」生成独立记录。若语料或配置已变化，使用「编辑副本」重新核对标准答案。
+
+```json
+{
+  "title": "出航安全检索评测",
+  "region": "全国",
+  "questions": [
+    {"question": "出航前需要检查哪些救生设备？", "gold": [9010]},
+    {"question": "图书馆如何借阅图书？", "gold": []}
+  ]
+}
+```
+
+测试集问题和候选子块可能发送至百炼，请勿导入敏感信息。仅检索评测，无依据题统计空召回，不代表生成模型的拒答率。评分和重跑约束见 [技术设计](M09-技术设计.md)。在 server 下执行 `mvn test "-Dtest=EvaluationTest"` 可离线验证。显式运行 `mvn test "-Dtest=HybridRetrievalIT"` 会使用临时 Milvus 集合和百炼真实接口，可能计费。

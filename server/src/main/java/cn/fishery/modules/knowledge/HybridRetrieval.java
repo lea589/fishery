@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 class HybridRetrieval implements DocumentRetriever {
+    static final int RRF_K=60,FUSED_LIMIT=10,TOP=5;
     record Rank(long child,int position,double score){}
     record Source(long doc,String code,int revision,String title,String region,String clause,
                   long child,long parent,String excerpt,String text,String childLocator,String parentLocator){}
@@ -54,14 +55,26 @@ class HybridRetrieval implements DocumentRetriever {
         """;
 
     Result search(String question,String area){
+        return search(question,area,null,(day,docs)->{});
+    }
+    List<Long> versions(LocalDate date,String region){
+        return k.db.queryForList("select d.id from doc_version d where "+ACTIVE+" order by d.id",
+            Long.class,date,date,region);
+    }
+    record Settings(String collection,String embedding,String reranker,int depth,int rrfK,int fused,int limit){}
+    Settings settings(){return new Settings(index.collection(),embedding,reranker,LegalIndex.SEARCH_DEPTH,RRF_K,FUSED_LIMIT,TOP);}
+
+    // The evaluation keeps all validated candidates, not just the final parent documents.
+    Result search(String question,String area,Map<Long,Source> evaluated,
+                  java.util.function.BiConsumer<LocalDate,List<Long>> guard){
         String q=question==null?"":question.strip();
         String region=area==null||area.isBlank()?"全国":area.strip();
         if(q.isBlank()||q.codePointCount(0,q.length())>2000||region.length()>48)
             throw new IllegalArgumentException("问题或地区长度不合法");
         long start=System.nanoTime();
         var date=Knowledge.now().toLocalDate();
-        var docs=k.db.queryForList("select d.id from doc_version d where "+ACTIVE+" order by d.id",
-            Long.class,date,date,region);
+        var docs=versions(date,region);
+        guard.accept(date,docs);
         var warnings=new ArrayList<String>();
         var times=new LinkedHashMap<String,Long>();
         List<Rank> dense=List.of(),bm25=List.of(),fused=List.of(),reranked=List.of();
@@ -76,21 +89,28 @@ class HybridRetrieval implements DocumentRetriever {
             if(candidates.size()!=hits.size())warnings.add("STALE_HITS");
             fused=fuse(dense,bm25,candidates.keySet());
             if(!fused.isEmpty()){
-                long before=System.nanoTime();
-                var input=fused.stream().map(r->candidates.get(r.child)).toList();
-                try{
-                    var matches=rerankers.getObject().rank(q,input.stream().map(Source::excerpt).toList(),5);
-                    var ranked=new ArrayList<Rank>();
-                    for(var m:matches)
-                        ranked.add(new Rank(input.get(m.index()).child,ranked.size()+1,m.relevance_score()));
-                    reranked=List.copyOf(ranked);
-                }catch(RuntimeException e){
-                    warnings.add("RERANK_UNAVAILABLE");
+                guard.accept(date,docs);
+                // A failed route invalidates both hybrid experiments. Online chat still uses fallback.
+                if(evaluated==null||warnings.isEmpty()){
+                    long before=System.nanoTime();
+                    var input=fused.stream().map(r->candidates.get(r.child)).toList();
+                    try{
+                        var matches=rerankers.getObject().rank(q,input.stream().map(Source::excerpt).toList(),TOP);
+                        var ranked=new ArrayList<Rank>();
+                        for(var m:matches)
+                            ranked.add(new Rank(input.get(m.index()).child,ranked.size()+1,m.relevance_score()));
+                        reranked=List.copyOf(ranked);
+                    }catch(RuntimeException e){
+                        warnings.add("RERANK_UNAVAILABLE");
+                    }
+                    times.put("RERANK",elapsed(before));
                 }
-                times.put("RERANK",elapsed(before));
                 var current=read(hits,region);
+                if(evaluated!=null)candidates.forEach((id,s)->{
+                    if(s.equals(current.get(id)))evaluated.put(id,s);
+                });
                 var unique=new LinkedHashMap<Long,Source>();
-                for(var rank:(reranked.isEmpty()?fused:reranked).stream().limit(5).toList()){
+                for(var rank:(reranked.isEmpty()?fused:reranked).stream().limit(TOP).toList()){
                     var s=candidates.get(rank.child);
                     if(s.equals(current.get(rank.child)))unique.putIfAbsent(s.parent,s);
                     else if(!warnings.contains("STALE_HITS"))warnings.add("STALE_HITS");
@@ -127,10 +147,10 @@ class HybridRetrieval implements DocumentRetriever {
     static List<Rank> fuse(List<Rank> dense,List<Rank> bm25,Set<Long> valid){
         var scores=new HashMap<Long,Double>();
         for(var route:List.of(dense,bm25))
-            for(var r:route)if(valid.contains(r.child))scores.merge(r.child,1.0/(60+r.position),Double::sum);
+            for(var r:route)if(valid.contains(r.child))scores.merge(r.child,1.0/(RRF_K+r.position),Double::sum);
         var result=new ArrayList<Rank>();
         scores.entrySet().stream().sorted(Map.Entry.<Long,Double>comparingByValue().reversed()
-            .thenComparing(Map.Entry.comparingByKey())).limit(10)
+            .thenComparing(Map.Entry.comparingByKey())).limit(FUSED_LIMIT)
             .forEach(e->result.add(new Rank(e.getKey(),result.size()+1,e.getValue())));
         return List.copyOf(result);
     }

@@ -271,3 +271,5 @@ CREATE TABLE ingest_job(id BIGINT AUTO_INCREMENT PRIMARY KEY,doc_id BIGINT,stage
 CREATE TABLE qa_session(id BIGINT AUTO_INCREMENT PRIMARY KEY,user_id BIGINT,title VARCHAR(128),version INT DEFAULT 0,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE qa_turn(id BIGINT AUTO_INCREMENT PRIMARY KEY,session_id BIGINT,seq INT,question TEXT,answer TEXT,trace TEXT,status VARCHAR(24),request_key CHAR(36),created_at DATETIME DEFAULT CURRENT_TIMESTAMP,unique(session_id,seq),unique(session_id,request_key));
 CREATE TABLE qa_source(id BIGINT AUTO_INCREMENT PRIMARY KEY,chunk_id BIGINT,turn_id BIGINT,rank_no INT,excerpt TEXT,unique(turn_id,rank_no));
+CREATE TABLE evaluation_run(id BIGINT AUTO_INCREMENT PRIMARY KEY,owner_id BIGINT NOT NULL,active_owner BIGINT UNIQUE,title VARCHAR(96),region VARCHAR(48),status VARCHAR(24),total INT,dataset TEXT,config TEXT,error_text VARCHAR(200),created_at DATETIME DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE evaluation_item(run_id BIGINT,seq INT,result_json TEXT,PRIMARY KEY(run_id,seq));

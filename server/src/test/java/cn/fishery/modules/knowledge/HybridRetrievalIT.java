@@ -35,7 +35,8 @@ class HybridRetrievalIT extends RetrievalFixture {
                 index.write(new LegalIndex.Version(901+i,1,i==2?"浙江":"全国",today.toString(),null),
                     List.of(pieces.get(i)),List.of(vectors.get(i)));
             }
-            var result=retrieval.search(question,null);
+            var candidates=new HashMap<Long,HybridRetrieval.Source>();
+            var result=retrieval.search(question,null,candidates,(date,docs)->assertEquals(List.of(901L,902L),docs));
             assertEquals(List.of(),result.warnings());
             assertEquals(2,result.dense().size());
             assertFalse(result.bm25().isEmpty());
@@ -43,6 +44,12 @@ class HybridRetrievalIT extends RetrievalFixture {
             assertFalse(result.bm25().stream().anyMatch(r->r.child()==9031));
             assertEquals(2,result.reranked().size());
             assertEquals(9010,result.sources().get(0).parent());
+            var item=RetrievalMetrics.evaluate(new RetrievalMetrics.Question(question,List.of(9010L)),result,candidates);
+            assertEquals(4,item.groups().size());
+            for(var group:item.groups()){
+                assertTrue(group.error().isEmpty());
+                assertEquals(1.0,group.score().recall());
+            }
         }finally{
             client.dropCollection(DropCollectionReq.builder().collectionName(NAME).build());
         }

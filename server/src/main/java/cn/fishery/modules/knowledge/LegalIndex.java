@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 class LegalIndex {
+    static final int SEARCH_DEPTH=20;
     record Piece(long id,long parent,String content){}
     record Hit(long doc,Piece piece,double score){}
 
@@ -33,7 +34,7 @@ class LegalIndex {
         if(docs.isEmpty())return List.of();
         var matches=clients.getObject().search(SearchReq.builder().collectionName(name).annsField(field)
             .filter("doc_id in "+docs).data(List.of(vector)).consistencyLevel(ConsistencyLevel.STRONG)
-            .outputFields(List.of("doc_id","parent_id","content")).topK(20).build()).getSearchResults();
+            .outputFields(List.of("doc_id","parent_id","content")).topK(SEARCH_DEPTH).build()).getSearchResults();
         if(matches.size()!=1)throw new IllegalStateException("Invalid result count");
         return matches.get(0).stream().map(m->{
             var fields=m.getEntity();
