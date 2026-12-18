@@ -21,7 +21,8 @@ const filtered=computed(()=>sessions.value.filter(s=>s.title.includes(search.val
 const title=computed(()=>sessions.value.find(s=>s.id===current.value)?.title||'新会话')
 const last=computed(()=>turns.value.at(-1))
 const running=computed(()=>last.value?.status==='RUNNING')
-const locked=computed(()=>loading.value||busy.value)
+const stopping=ref(false)
+const locked=computed(()=>loading.value||busy.value||stopping.value)
 let controller:AbortController|undefined,disposed=false
 function report(e:unknown){if(e instanceof Error&&!disposed)ElMessage.error(e.message)}
 async function scroll(){await nextTick();if(log.value)log.value.scrollTop=log.value.scrollHeight}
@@ -59,6 +60,7 @@ async function send(again?:Turn){
   busy.value=true
   controller=new AbortController()
   const original=draft.value
+  let pending:Turn|undefined
   try{
     if(!current.value)current.value=await auth.api<number>(base,{})
     const csrf=await auth.api<{token:string}>('/csrf')
@@ -66,13 +68,17 @@ async function send(again?:Turn){
     turns.value.push({id:0,question,answer:'',region:area,status:'RUNNING',sources:[],notice:''})
     if(!again)draft.value=''
     scroll()
-    await streamChat({sessionId:current.value,question,region:area,regenerate:again?.id,vessel:again?undefined:vessel.value},csrf.token,controller.signal,last.value!,scroll)
+    pending=last.value!
+    await streamChat({sessionId:current.value,question,region:area,regenerate:again?.id,vessel:again?undefined:vessel.value},csrf.token,controller.signal,pending,scroll)
     vessel.value=undefined
     if(last.value?.choose)await choices()
   }catch(e){
-    if(!controller?.signal.aborted)report(e)
-    if(!last.value?.id&&!again)draft.value=original
+    const failed=pending?.id
+    if(!failed&&!again)draft.value=original
     if(current.value)try{turns.value=await auth.api<Turn[]>(base+'/'+current.value)}catch(err){report(err)}
+    // The SSE connection may finish before the stop request returns.
+    const stopped=failed&&last.value?.id===failed&&last.value.status==='STOPPED'
+    if(!controller?.signal.aborted&&!stopped)report(e)
   }finally{
     controller=undefined
     busy.value=false
@@ -82,10 +88,17 @@ async function send(again?:Turn){
 }
 function enter(e:Event){if(e instanceof KeyboardEvent&&!e.isComposing){e.preventDefault();void send()}}
 async function stop(){
-  if(!last.value?.id)return
-  try{await auth.api(base+'/'+current.value+'/stop/'+last.value.id,{})}
-  catch(e){if(!busy.value)report(e)}
-  finally{controller?.abort();if(!busy.value)await open(current.value)}
+  if(!running.value||!last.value?.id||stopping.value)return
+  const request=controller,session=current.value,turn=last.value.id
+  stopping.value=true
+  try{
+    await auth.api(base+'/'+session+'/stop/'+turn,{})
+    request?.abort()
+    if(!request&&!disposed)await open(session)
+  }catch(e){
+    if(!request&&!disposed)await open(session)
+    if(last.value?.status==='RUNNING')report(e)
+  }finally{stopping.value=false}
 }
 async function copy(turn:Turn){
   const facts=turn.facts
@@ -158,7 +171,7 @@ onBeforeUnmount(()=>{disposed=true;if(busy.value&&last.value?.id)void stop();con
         <ElSelect v-if="boats.length" v-model="vessel" clearable filterable aria-label="选择船舶" placeholder="选择船舶（可选）" :disabled="locked||running" @visible-change="v=>{if(v)choices().catch(report)}">
           <ElOption v-for="b in boats" :key="b.id" :value="b.id" :label="b.number+' · '+b.name"/>
         </ElSelect>
-        <ElButton v-if="running" :disabled="!last?.id" @click="stop">停止生成</ElButton>
+        <ElButton v-if="running" :disabled="!last?.id||loading" :loading="stopping" @click="stop">停止生成</ElButton>
         <ElButton v-else type="primary" :icon="Position" :disabled="locked||!draft.trim()" @click="send()">发送</ElButton>
       </div>
       <small>业务查询只读，请勿输入个人信息。预检与法规咨询不能替代审批。</small>

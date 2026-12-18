@@ -17,7 +17,14 @@ import static cn.fishery.modules.knowledge.Knowledge.*;
 class Documents {
     private final Knowledge k;
     private final DocumentFiles files;
-    Documents(Knowledge k,DocumentFiles files){this.k=k;this.files=files;}
+    private final LegalIndex index;
+    private final String model;
+    private final int dimensions;
+    Documents(Knowledge k,DocumentFiles files,LegalIndex index,
+              @org.springframework.beans.factory.annotation.Value("${fishery.ai.embedding}") String model,
+              @org.springframework.beans.factory.annotation.Value("${fishery.ai.dimensions}") int dimensions){
+        this.k=k;this.files=files;this.index=index;this.model=model;this.dimensions=dimensions;
+    }
 
     @GetMapping
     Result list(Principal p){
@@ -99,7 +106,7 @@ class Documents {
             """,code,title,region,f.revision,file,f.start,f.end);
         long id=k.id();
         k.db.update("insert into ingest_job(doc_id,stage,status,config,counts) values(?,'QUEUE','QUEUED',?,'{}')",
-            id,k.encode(Map.of("split","legal-v1","model","text-embedding-v4","dimensions",1024,"index","legal_v1")));
+            id,k.encode(Map.of("split","legal-v1","model",model,"dimensions",dimensions,"index",index.collection())));
         k.audit.write(actor,"DOC_UPLOAD","document:"+id,Map.of(),Map.of("code",code,"revision",f.revision));
         return Result.ok(id);
     }

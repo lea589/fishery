@@ -16,6 +16,12 @@ const template=JSON.stringify({title:'出航安全检索评测',region:'全国',
   {question:'出航前应检查哪些救生设备？',gold:[1]},{question:'如何办理与法规库无关的事项？',gold:[]}]},null,2)
 const raw=ref(''),seq=ref(0),item=computed(()=>detail.value?.items[seq.value])
 const state:Record<string,string>={RUNNING:'运行中',DONE:'已完成',CANCELLED:'已停止',FAILED:'失败'}
+const beijing=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',dateStyle:'short',timeStyle:'short'})
+function created(value:string){
+  // MySQL DATETIME is already Beijing wall time. JDBC timestamps may carry a UTC offset.
+  if(/(Z|[+-]\d{2}:?\d{2})$/.test(value))return beijing.format(new Date(value))
+  return value.replace('T',' ').slice(0,16)
+}
 const metrics=Object.keys(labels) as Metric[]
 const option=computed(()=>({
   color:['#1765ab','#13867e','#d28b2d','#7659b3'],legend:{bottom:0},
@@ -103,7 +109,7 @@ function edit(){
       <p v-if="!rows.length" class="hint">暂无实验记录</p>
       <button v-for="r in rows" :key="r.id" :class="{selected:id===r.id}" @click="select(r.id)">
         <strong>#{{r.id}} {{r.title}}</strong>
-        <small>{{r.created_at.replace('T',' ').slice(0,16)}} · {{r.total}} 题</small>
+        <small>{{created(r.created_at)}} · {{r.total}} 题</small>
         <span>{{state[r.status]}} · {{r.region}}</span>
       </button>
     </section>
