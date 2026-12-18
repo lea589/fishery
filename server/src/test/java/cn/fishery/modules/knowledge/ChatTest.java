@@ -25,6 +25,7 @@ class ChatTest {
     @Autowired JdbcTemplate db;
     @MockitoBean HybridRetrieval retrieval;
     @MockitoBean LegalAnswer answer;
+    @MockitoBean org.springframework.ai.chat.client.ChatClient model;
     final Principal staff=()->"staff",owner=()->"owner",west=()->"west";
     long id;
     ChatStore.Ask ask;
@@ -96,10 +97,38 @@ class ChatTest {
         var t=store.begin(staff,new ChatStore.Ask(id,"那怎么办？","全国",null),UUID.randomUUID());
         assertTrue(t.context().query().contains(ask.question()));
     }
-    @Test void noBusinessFacts()throws Exception{
+    @Test void multipleVesselsRequireChoice()throws Exception{
         ask=new ChatStore.Ask(id,"我船上次为什么被拒？","全国",null);
-        assertTrue(complete().answer().contains("尚未接入"));
+        assertTrue(complete().choose());
         verifyNoInteractions(answer,retrieval);
+    }
+    @Test void modelDownKeepsScopedFactsAndRevocationHidesThem()throws Exception{
+        ask=new ChatStore.Ask(id,"船舶档案","全国",null,1L);
+        var h=complete();
+        assertTrue(h.answer().contains("直接查询"));
+        assertEquals("粤湛渔02118",h.facts().number());
+        var next=store.begin(staff,new ChatStore.Ask(id,"它上次为什么没通过","全国",null),UUID.randomUUID());
+        assertEquals(1,next.plan().vessel());
+        store.stop(staff,id,next.id());
+        db.update("delete from account_port where user_id=1 and port_id=1");
+        try{
+            var hidden=store.history(staff,id).get(0);
+            assertNull(hidden.facts());
+            assertFalse(hidden.answer().contains("南海星号"));
+        }finally{db.update("insert into account_port(user_id,port_id) values(1,1)");}
+    }
+    @Test void unknownShipNeverCallsModel()throws Exception{
+        ask=new ChatStore.Ask(id,"粤阳渔02128的证照","全国",null,1L);
+        assertEquals(BusinessQuery.DENIED,complete().answer());
+        verifyNoInteractions(model,retrieval,answer);
+    }
+    @Test void mixedQuestionKeepsBusinessDataLocal()throws Exception{
+        ask=new ChatStore.Ask(id,"粤湛渔02118的设备有哪些，有什么法规要求？","全国",null);
+        var h=complete();
+        assertEquals(1,h.facts().vessel());
+        assertTrue(h.sources().toString().contains("检查救生衣"));
+        verify(retrieval).search("船舶设备 法规要求","全国");
+        verifyNoInteractions(answer);
     }
     @Test void cancellation()throws Exception{
         var started=new CountDownLatch(1);

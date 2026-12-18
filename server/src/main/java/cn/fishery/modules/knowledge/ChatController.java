@@ -18,16 +18,21 @@ class ChatController {
     private final ChatStore store;
     private final HybridRetrieval retrieval;
     private final LegalAnswer answers;
+    private final BusinessFacts facts;
+    private final VesselTool tool;
     private final String model;
     private final ExecutorService pool=new ThreadPoolExecutor(0,8,30,TimeUnit.SECONDS,new SynchronousQueue<>());
     private final Map<Long,Sinks.Empty<Void>> active=new ConcurrentHashMap<>();
 
-    ChatController(ChatStore store,HybridRetrieval retrieval,LegalAnswer answers,@Value("${fishery.ai.model}") String model){
+    ChatController(ChatStore store,HybridRetrieval retrieval,LegalAnswer answers,BusinessFacts facts,VesselTool tool,
+                   @Value("${fishery.ai.model}") String model){
+        this.facts=facts;this.tool=tool;
         this.store=store;this.retrieval=retrieval;this.answers=answers;this.model=model;
     }
     @PreDestroy void close(){pool.shutdownNow();}
 
     record Title(String title){}
+    @GetMapping("/vessels") Result vessels(Principal p){return Result.ok(facts.choices(p));}
     @GetMapping("/sessions") Result list(Principal p){return Result.ok(store.sessions(p));}
     @PostMapping("/sessions") Result create(Principal p){return Result.ok(store.create(p));}
     @GetMapping("/sessions/{id}") Result history(Principal p,@PathVariable long id){return Result.ok(store.history(p,id));}
@@ -86,9 +91,36 @@ class ChatController {
             trace.put("model",model);
             trace.put("startedAt",Knowledge.now());
             check(p,turn);
-            boolean business=Set.of("BUSINESS","MIXED").contains(c.intent());
-            var result=business?null:retrieval.search(c.query(),c.region());
+            var plan=turn.plan();
+            BusinessFacts.Snapshot snapshot=null;
+            String message="";
+            if(plan!=null){
+                message=plan.message();
+                trace.put("choose",BusinessQuery.CHOOSE.equals(message));
+                if(message.isEmpty()){
+                    try{
+                        var outcome=tool.execute(plan,()->{
+                            check(p,turn);
+                            return facts.read(p,plan);
+                        });
+                        snapshot=outcome.snapshot();
+                        trace.put("fallback",outcome.fallback());
+                        message=outcome.fallback()?"模型未调用工具，已直接查询授权记录。":"已查询授权范围内的业务记录。";
+                    }catch(org.springframework.web.server.ResponseStatusException denied){
+                        message=BusinessQuery.DENIED;
+                    }
+                }
+            }
             check(p,turn);
+            // No model interpretation of an official verdict, and no current law in historical answers.
+            boolean mixed=snapshot!=null&&plan.mixed()&&!plan.topics().contains(BusinessQuery.Topic.AUDIT);
+            var result=plan==null?retrieval.search(c.query(),c.region()):
+                mixed?retrieval.search(plan.subject()+" 法规要求",c.region()):null;
+            check(p,turn);
+            if(snapshot!=null){
+                if(!facts.visible(p,snapshot))throw stale();
+                trace.put("facts",snapshot);
+            }
             var sources=result==null?List.<HybridRetrieval.Source>of():result.sources();
             var text=new StringBuilder();
             String notice="";
@@ -97,7 +129,7 @@ class ChatController {
                 if(!sources.isEmpty())store.evidence(turn,trace,result);
                 if(!result.warnings().isEmpty())notice="检索已降级，部分结果可能缺失。";
             }
-            if(business)notice="当前仅提供法规和办理流程咨询，尚未接入船舶业务查询。";
+            if(plan!=null)notice=message+notice+(mixed?(sources.isEmpty()?"未找到适用法规依据。":"可展开下方现行法规原文核对。"):"");
             else if(sources.isEmpty())notice=result.warnings().contains("RETRIEVAL_UNAVAILABLE")
                 ?"检索服务暂不可用，请稍后重试。":notice+"未找到适用的有效法规依据，请核对地区或补充问题。";
             else{
@@ -126,8 +158,9 @@ class ChatController {
             trace.put("notice",notice);
             trace.put("elapsedMs",(System.nanoTime()-start)/1_000_000);
             store.finish(turn,text.toString(),trace);
+            if(snapshot!=null&&facts.visible(p,snapshot))send(out,"facts",snapshot);
             send(out,"sources",sources);
-            send(out,"done",Map.of("notice",notice));
+            send(out,"done",Map.of("notice",notice,"choose",trace.getOrDefault("choose",false)));
         }catch(Exception e){
             store.interrupt(turn.id(),e instanceof IOException?"STOPPED":"FAILED");
             try{send(out,"error",Map.of("message","生成未完成，请查看会话记录。"));}catch(Exception ignored){}

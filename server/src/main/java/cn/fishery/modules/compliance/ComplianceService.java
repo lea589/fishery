@@ -15,6 +15,11 @@ public class ComplianceService {
     public record Snapshot(String ship,int version,LocalDateTime departure,LocalDateTime checked,String ruleSet,
                            Facts facts,Report report){}
     public record Receipt(long id,Snapshot snapshot){}
+    public Report inspect(VesselFacts facts,long user,long vessel,LocalDateTime at){
+        var ship=facts.ships(user).stream().filter(s->s.id()==vessel).findFirst()
+            .orElseThrow(()->RuleCatalog.bad("无法预检该船"));
+        return evaluate(ship.name(),ship.version(),at,facts.collect(ship,at)).report();
+    }
     Snapshot evaluate(String ship,int version,LocalDateTime departure,Facts facts){
         var day=departure.toLocalDate();
         var active=rules.list().stream().filter(r->r.status().equals("PUBLISHED")&&!day.isBefore(r.start())

@@ -1,5 +1,7 @@
 export interface Source {title:string;region:string;revision:number;clause:string;text:string;excerpt:string;code:string}
-export interface Turn {id:number;question:string;answer:string;region:string;status:string;sources:Source[]|null;notice:string}
+export interface Boat {id:number;number:string;name:string}
+interface Facts {vessel:number;number:string;name:string;checked:string;sections:{topic:string;label:string;lines:string[]}[]}
+export interface Turn {id:number;question:string;answer:string;region:string;status:string;sources:Source[]|null;notice:string;facts?:Facts;choose?:boolean}
 
 export async function streamChat(body:object,csrf:string,signal:AbortSignal,turn:Turn,scroll:()=>void){
   const res=await fetch('/api/v1/chat/stream',{method:'POST',signal,body:JSON.stringify(body),
@@ -22,8 +24,9 @@ export async function streamChat(body:object,csrf:string,signal:AbortSignal,turn
         if(event==='meta')turn.id=data.turnId
         if(event==='delta')turn.answer+=data.text
         if(event==='sources')turn.sources=data
+        if(event==='facts')turn.facts=data
         if(event==='error')throw Error(data.message)
-        if(event==='done'){turn.notice=data.notice;turn.status='DONE';return}
+        if(event==='done'){turn.choose=data.choose;turn.notice=data.notice;turn.status='DONE';return}
         scroll()
       }
     }

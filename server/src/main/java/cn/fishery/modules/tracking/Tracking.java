@@ -36,6 +36,16 @@ public class Tracking {
         and (ap.user_id is not null or v.owner_id=? or exists(select 1 from vessel_acl x where x.vessel_id=v.id
         and x.user_id=? and x.start_at<=current_timestamp(3) and (x.end_at is null or x.end_at>current_timestamp(3))))
         """;
+    public Optional<Long> latestVisible(Principal p,long vessel){
+        long user=actor(p,"read");
+        return db.queryForList("select y.id "+ACCESS+" and y.vessel_id=? order by y.departed_at desc,y.id desc limit 1",
+            Long.class,user,user,user,vessel).stream().findFirst();
+    }
+    public boolean visible(Principal p,long vessel,long voyage){
+        long user=actor(p,"read");
+        return !db.queryForList("select y.id "+ACCESS+" and y.vessel_id=? and y.id=?",
+            Long.class,user,user,user,vessel,voyage).isEmpty();
+    }
     private List<Map<String,Object>> rows(String sql,Object... params){
         return db.query(sql,(r,i)->{
             Map<String,Object> row=new LinkedHashMap<>();

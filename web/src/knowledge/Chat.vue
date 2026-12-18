@@ -1,15 +1,20 @@
 <script setup lang="ts">
 import {ref,computed,nextTick,onMounted,onBeforeUnmount} from 'vue'
-import {ElButton,ElInput,ElMessage,ElMessageBox,ElIcon} from 'element-plus'
+import {ElButton,ElInput,ElMessage,ElMessageBox,ElIcon,ElSelect,ElOption} from 'element-plus'
 import {Plus,Search,Position,Edit,Delete,Reading,CopyDocument,Refresh} from '@element-plus/icons-vue'
 import MarkdownIt from 'markdown-it'
 import {useSession} from '../session'
-import {streamChat,type Turn} from './chatStream'
+import {streamChat,type Turn,type Boat} from './chatStream'
 
 interface Session {id:number;title:string}
 const auth=useSession(),base='/chat/sessions'
 const md=new MarkdownIt({html:false,breaks:true}).disable(['image','link','autolink'])
 const sessions=ref<Session[]>([]),turns=ref<Turn[]>([]),current=ref(0)
+const boats=ref<Boat[]>([]),vessel=ref<number>()
+async function choices(){
+  boats.value=await auth.api<Boat[]>('/chat/vessels')
+  if(!boats.value.some(b=>b.id===vessel.value))vessel.value=undefined
+}
 const search=ref(''),draft=ref(''),region=ref('全国'),busy=ref(false),loading=ref(false)
 const log=ref<HTMLElement>(),examples=['出航前应检查哪些救生设备？','办理渔业捕捞许可证需要哪些材料？','休渔期间有哪些限制？']
 const filtered=computed(()=>sessions.value.filter(s=>s.title.includes(search.value.trim())))
@@ -26,8 +31,10 @@ async function open(id:number){
   try{
     turns.value=id?await auth.api<Turn[]>(base+'/'+id):[]
     current.value=id
+    vessel.value=undefined
     draft.value=''
     region.value=last.value?.region||'全国'
+    await choices()
     scroll()
   }catch(e){report(e)}finally{loading.value=false}
 }
@@ -59,7 +66,9 @@ async function send(again?:Turn){
     turns.value.push({id:0,question,answer:'',region:area,status:'RUNNING',sources:[],notice:''})
     if(!again)draft.value=''
     scroll()
-    await streamChat({sessionId:current.value,question,region:area,regenerate:again?.id},csrf.token,controller.signal,last.value!,scroll)
+    await streamChat({sessionId:current.value,question,region:area,regenerate:again?.id,vessel:again?undefined:vessel.value},csrf.token,controller.signal,last.value!,scroll)
+    vessel.value=undefined
+    if(last.value?.choose)await choices()
   }catch(e){
     if(!controller?.signal.aborted)report(e)
     if(!last.value?.id&&!again)draft.value=original
@@ -78,10 +87,13 @@ async function stop(){
   catch(e){if(!busy.value)report(e)}
   finally{controller?.abort();if(!busy.value)await open(current.value)}
 }
-async function copy(answer:string){
+async function copy(turn:Turn){
+  const facts=turn.facts
+  const answer=facts?[turn.answer,facts.number+' · '+facts.name+' '+facts.checked,
+    ...facts.sections.flatMap(s=>[s.label,...s.lines])].join('\n'):turn.answer
   try{await navigator.clipboard.writeText(answer);ElMessage.success('回答已复制')}catch{ElMessage.warning('请选中回答手动复制')}
 }
-onMounted(()=>refresh().catch(report))
+onMounted(()=>Promise.all([refresh(),choices()]).catch(report))
 onBeforeUnmount(()=>{disposed=true;if(busy.value&&last.value?.id)void stop();controller?.abort()})
 </script>
 
@@ -107,7 +119,8 @@ onBeforeUnmount(()=>{disposed=true;if(busy.value&&last.value?.id)void stop();con
       <div v-if="!turns.length" class="welcome">
         <ElIcon :size="36"><Reading/></ElIcon>
         <h2>法规问答</h2>
-        <p>查询已生效的渔业法规，展开来源核对条款和版本。</p>
+        <p>查询生效法规，或选择授权船舶核对业务记录。</p>
+        <button v-if="boats.length" @click="draft='这艘船哪些证照快到期？'">这艘船哪些证照快到期？</button>
         <button v-for="q in examples" :key="q" @click="draft=q">{{q}}</button>
       </div>
       <article v-for="(t,i) in turns" :key="i">
@@ -116,24 +129,39 @@ onBeforeUnmount(()=>{disposed=true;if(busy.value&&last.value?.id)void stop();con
         <div v-if="t.answer" class="markdown" v-html="md.render(t.answer)"></div>
         <p v-if="t.status!=='DONE'" class="notice">{{t.status==='RUNNING'?'正在检索与核验…':t.status==='STOPPED'?'已停止 · 回答未完成':'生成失败 · 回答未完成'}}</p>
         <p v-if="t.notice" class="notice">{{t.notice}}</p>
+        <div v-if="t.choose&&i===turns.length-1" class="pick">
+          <ElButton v-for="b in boats" :key="b.id" :disabled="locked"
+            @click="vessel=b.id;draft=t.question;send()">{{b.number}} · {{b.name}}</ElButton>
+        </div>
+        <div v-if="t.facts" class="facts">
+          <strong>{{t.facts.number}} · {{t.facts.name}}</strong>
+          <small>查询时间 {{t.facts.checked}}（北京时间）</small>
+          <section v-for="part in t.facts.sections" :key="part.topic">
+            <b>{{part.label}}</b>
+            <p v-for="(line,n) in part.lines" :key="n">{{line}}</p>
+          </section>
+        </div>
         <details v-for="(s,n) in t.sources" :key="n">
           <summary>[{{n+1}}] {{s.title}} · {{s.clause}} · 第 {{s.revision}} 版</summary>
           <small>{{s.code}} · {{s.region}} · 回答时的原文</small>
           <p>{{s.text}}</p>
         </details>
-        <ElButton v-if="t.answer" text size="small" :icon="CopyDocument" @click="copy(t.answer)">复制</ElButton>
+        <ElButton v-if="t.answer" text size="small" :icon="CopyDocument" @click="copy(t)">复制</ElButton>
         <ElButton v-if="i===turns.length-1&&!running" text size="small" :icon="Refresh" :disabled="locked" @click="send(t)">重新生成</ElButton>
       </article>
     </div>
     <div class="compose">
       <ElInput v-model="draft" type="textarea" :rows="3" resize="none" maxlength="2000" show-word-limit :disabled="locked||running"
-        placeholder="输入法规问题，Enter 发送，Shift + Enter 换行" @keydown.enter.exact="enter"/>
+        placeholder="输入法规或船舶问题，Enter 发送，Shift + Enter 换行" @keydown.enter.exact="enter"/>
       <div class="tools">
         <span>适用地区</span><ElInput v-model="region" placeholder="全国" maxlength="48" :disabled="locked||running"/>
+        <ElSelect v-if="boats.length" v-model="vessel" clearable filterable aria-label="选择船舶" placeholder="选择船舶（可选）" :disabled="locked||running" @visible-change="v=>{if(v)choices().catch(report)}">
+          <ElOption v-for="b in boats" :key="b.id" :value="b.id" :label="b.number+' · '+b.name"/>
+        </ElSelect>
         <ElButton v-if="running" :disabled="!last?.id" @click="stop">停止生成</ElButton>
         <ElButton v-else type="primary" :icon="Position" :disabled="locked||!draft.trim()" @click="send()">发送</ElButton>
       </div>
-      <small>仅供法规咨询，请勿输入个人信息。回答不能替代正式审批。</small>
+      <small>业务查询只读，请勿输入个人信息。预检与法规咨询不能替代审批。</small>
     </div>
   </section>
 </div>
@@ -165,8 +193,16 @@ details{background:#f5f9fc;padding:8px 12px;margin:6px 0;border-radius:6px}
 summary{cursor:pointer;color:#155eae}
 .notice{color:#935312}
 .compose{padding:12px 20px;border-top:1px solid var(--fish-line)}
-.tools{gap:8px;margin:9px 0}
-.tools .el-input{width:140px;margin-right:auto}
+.tools,.pick{gap:8px;margin:9px 0;flex-wrap:wrap}
+.pick{display:flex;max-height:170px;overflow:auto}
+.pick .el-button{margin:0}
+.tools .el-input{width:140px}
+.tools .el-select{width:220px}
+.tools .el-button{margin-left:auto}
+.facts{border-left:3px solid #168279;background:#f3f9f9;padding:12px 16px;margin:10px 0;color:#173750}
+.facts small{display:block}
+.facts section{border-top:1px solid #d5e7e7;margin-top:8px;padding-top:8px}
+.facts p{white-space:pre-wrap}
 @media(max-width:840px){
 .chat{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);margin:6px;height:calc(100dvh - 72px)}
 .history{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px;padding:8px}
