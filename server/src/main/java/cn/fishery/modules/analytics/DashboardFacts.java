@@ -93,7 +93,7 @@ public class DashboardFacts {
                     default -> null;
                 };
                 if(kind!=null)data.get(kind).add(item(r,moment(r),r.getString("voyage_no"),
-                        kind==Metric.BOUNDARY?"越界":"失联",false));
+                        kind==Metric.BOUNDARY?"作业区越界":"失联",false));
             });
         }
         if(only==null||only==Metric.RESPONSE)

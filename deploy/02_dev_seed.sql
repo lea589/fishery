@@ -1,6 +1,6 @@
 -- 仅限本地开发空库。先执行 01_schema.sql。
 -- 使用遇错即停模式，报错时执行 ROLLBACK 并检查，勿继续提交。
-USE fishery_dev;
+-- 与 01_schema.sql 使用同一目标库，不切换调用方选择的数据库。
 SET NAMES utf8mb4;
 START TRANSACTION;
 INSERT INTO org(id,name) VALUES (1,'广东沿海教学区');

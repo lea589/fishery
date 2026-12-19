@@ -92,7 +92,7 @@ onMounted(async()=>{
       </div>
       <footer v-if="total" class="iam-pager">
         <span>共 {{total}} 条</span>
-        <ElPagination small background :disabled="loading" :total="total" :current-page="page" :page-size="size"
+        <ElPagination size="small" background :disabled="loading" :total="total" :current-page="page" :page-size="size"
           layout="prev, pager, next" @update:current-page="load"/>
       </footer>
     </section>

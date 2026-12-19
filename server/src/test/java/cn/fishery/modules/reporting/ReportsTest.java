@@ -65,6 +65,21 @@ class ReportsTest {
         db.update("delete from account_port where user_id=1");
         assertThrows(ResponseStatusException.class,()->reports.download(staff,id));
     }
+    @Test void boundaryMetricExcludesBanButLedgerKeepsBoth()throws Exception{
+        db.update("""
+            insert into alert(id,voyage_id,kind,first_at) values
+            (1,1,'BAN','2025-01-02'),(2,1,'BOUNDARY','2025-01-03'),(3,3,'BOUNDARY','2025-01-04')
+            """);
+        try(var detail=excel(Kind.BOUNDARY);var ledger=excel(Kind.ALERT)){
+            var sheet=detail.getSheetAt(0);
+            assertEquals(1,sheet.getLastRowNum());
+            assertEquals("作业区越界",sheet.getRow(1).getCell(7).toString());
+            var all=ledger.getSheetAt(0);
+            assertEquals(2,all.getLastRowNum());
+            assertEquals("作业区越界",all.getRow(1).getCell(4).toString());
+            assertEquals("进入禁区",all.getRow(2).getCell(4).toString());
+        }
+    }
     @Test void ledgers()throws Exception{
         db.update("insert into voyage_event(voyage_id,actor_id,action,new_state) values(1,1,'APPROVE','APPROVED'),(1,3,'APPROVE','RETURNED')");
         db.update("insert into alert(id,voyage_id,kind,first_at) values(1,1,'OFFLINE','2025-01-02')");

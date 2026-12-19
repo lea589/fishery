@@ -118,7 +118,7 @@ onMounted(()=>{loadOptions();loadPorts();search()})
     </ElTable>
     </div>
     <footer v-if="!error"><span>{{loading?'查询中…':'共 '+total+' 艘'}}</span>
-      <ElPagination small :pager-count="5" layout="prev,pager,next" :page-size="pageSize" :total="total" :current-page="page" @current-change="fetchPage"/>
+      <ElPagination size="small" :pager-count="5" layout="prev,pager,next" :page-size="pageSize" :total="total" :current-page="page" @current-change="fetchPage"/>
     </footer>
   </section>
   <ElDrawer v-if="canDetail" v-model="opened" destroy-on-close :title="selected?.ship.number+' · '+selected?.ship.name" size="820px" @close="detailSeq++">

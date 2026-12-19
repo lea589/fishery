@@ -1,7 +1,7 @@
 export interface Series{name:string;value:number}
 export interface Month{month:string;total:number;passed:number;violations:number}
 export interface Count{total:number;passed:number;vessels:number}
-export const labels={FLEET:'在册船舶',CERT:'证照分布',PASS:'出海合规率',BOUNDARY:'越界事件',OFFLINE:'失联事件',RESPONSE:'按时响应率',VIOLATION:'违规记录'}
+export const labels={FLEET:'在册船舶',CERT:'证照分布',PASS:'出海合规率',BOUNDARY:'作业区越界',OFFLINE:'失联事件',RESPONSE:'按时响应率',VIOLATION:'违规记录'}
 export type Metric=keyof typeof labels
 export interface Summary{
   simulated:boolean;counts:Record<Metric,Count>;refresh:string;ports:Series[];operations:Series[];certificates:Series[]

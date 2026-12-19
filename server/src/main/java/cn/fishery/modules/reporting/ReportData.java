@@ -12,7 +12,7 @@ class ReportData {
     static final ZoneId ZONE=ZoneId.of("Asia/Shanghai");
     enum Kind {
         VOYAGE("出海台账"), ALERT("预警处置台账"), PENALTY("违规台账"), QUARTER("季度监管报表"),
-        FLEET("在册船舶"), CERT("证照明细"), PASS("首次合规"), BOUNDARY("越界事件"),
+        FLEET("在册船舶"), CERT("证照明细"), PASS("首次合规"), BOUNDARY("作业区越界"),
         OFFLINE("失联事件"), RESPONSE("首响时效"), VIOLATION("有效违规");
         final String title;
         Kind(String title){this.title=title;}
@@ -40,7 +40,8 @@ class ReportData {
         """+WHERE.formatted("y.departed_at");
     private static final String ALERTS="""
         select a.id,v.vessel_no,p.name,y.voyage_no,
-          case a.kind when 'OFFLINE' then '失联' when 'BOUNDARY' then '越界' when 'DISTANCE' then '离岸超距' else a.kind end,
+          case a.kind when 'OFFLINE' then '失联' when 'BOUNDARY' then '作业区越界'
+            when 'BAN' then '进入禁区' when 'DISTANCE' then '离岸超距' else a.kind end,
           a.first_at,a.last_at,case a.status when 'OPEN' then '待认领' when 'CLAIMED' then '核实中'
           when 'DISMISSED' then '误报关闭' when 'CONFIRMED' then '已确认' when 'CLOSED' then '已结案'
           when 'RESOLVED' then '已处置' else a.status end,
