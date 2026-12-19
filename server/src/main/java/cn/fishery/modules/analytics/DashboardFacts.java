@@ -9,7 +9,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
-class DashboardFacts {
+public class DashboardFacts {
     private final NamedParameterJdbcTemplate db;
     DashboardFacts(NamedParameterJdbcTemplate db){this.db=db;}
 
@@ -70,7 +70,7 @@ class DashboardFacts {
     private static String moment(ResultSet r)throws SQLException{
         return r.getTimestamp("moment").toLocalDateTime().withNano(0).toString();
     }
-    Map<Metric,List<Item>> load(Map<String,Object> args,LocalDate end,Metric only){
+    public Map<Metric,List<Item>> load(Map<String,Object> args,LocalDate end,Metric only){
         var data=new EnumMap<Metric,List<Item>>(Metric.class);
         if(only==null||only==Metric.FLEET)
             data.put(Metric.FLEET,db.query(FIELDS+"v.id "+SNAPSHOT_FROM+SNAPSHOT_FILTER+" order by v.id",args,

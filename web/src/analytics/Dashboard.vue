@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,onMounted,ref,shallowRef} from 'vue'
-import {ElButton,ElSelect,ElOption,ElDatePicker,ElDrawer,ElPagination,ElTag} from 'element-plus'
+import {ElButton,ElSelect,ElOption,ElDatePicker,ElDrawer,ElPagination,ElTag,ElMessage} from 'element-plus'
 import {useSession} from '../session'
 import {time} from '../system/access'
 import Chart from './Chart.vue'
@@ -60,6 +60,16 @@ async function detail(key:Metric,next=1){
     if(seq===request){items.value=res.items;total.value=res.total;page.value=next}
   }catch(e){if(seq===request)problem.value=(e as Error).message}
   finally{if(seq===request)busy.value=false}
+}
+const exporting=ref(false)
+async function exportDetail(){
+  exporting.value=true
+  try{
+    const filters=Object.fromEntries(new URLSearchParams(applied.value))
+    await session.api('/exports',{...filters,kind:metric.value})
+    ElMessage.success('已提交，请到「台账与报表」下载')
+  }catch(e){ElMessage.error((e as Error).message)}
+  finally{exporting.value=false}
 }
 onMounted(()=>query(true))
 </script>
@@ -125,7 +135,9 @@ onMounted(()=>query(true))
     </template>
     <p v-else>正在加载统计数据…</p>
     <ElDrawer v-model="open" :title="labels[metric]+'明细'" size="min(94%,1000px)">
-      <p class="muted">{{caption}}</p>
+      <div class="heading"><p class="muted">{{caption}}</p>
+        <ElButton v-if="session.user?.permissions.includes('report:export')" type="primary" plain :loading="exporting" :disabled="busy||!!problem" @click="exportDetail">导出全部明细</ElButton>
+      </div>
       <p class="muted" v-if="metric==='CERT'">在册船舶核对登记、检验、捕捞许可，在船人员核对适任及保险。到期日当天至 7 天为紧急，8 至 30 天为临期。</p>
       <p class="muted" v-if="metric==='PASS'">每个航次只统计首次有效正式提交，排除预检、技术失败和补正。</p>
       <p class="muted" v-if="metric==='RESPONSE'">按上报时间筛选，仅统计已到首响期限的工单。</p>
@@ -138,7 +150,7 @@ onMounted(()=>query(true))
         </table>
         <p v-if="!items.length" class="muted">{{busy?'正在加载…':'暂无符合条件的明细'}}</p>
         <footer v-if="total" class="iam-pager">共 {{total}} 条
-          <ElPagination background small layout="prev,pager,next" :total="total" :current-page="page" :page-size="10" @update:current-page="detail(metric,$event)"/>
+          <ElPagination background size="small" layout="prev,pager,next" :total="total" :current-page="page" :page-size="10" @update:current-page="detail(metric,$event)"/>
         </footer>
       </div>
     </ElDrawer>

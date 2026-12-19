@@ -273,3 +273,38 @@ CREATE TABLE qa_turn(id BIGINT AUTO_INCREMENT PRIMARY KEY,session_id BIGINT,seq 
 CREATE TABLE qa_source(id BIGINT AUTO_INCREMENT PRIMARY KEY,chunk_id BIGINT,turn_id BIGINT,rank_no INT,excerpt TEXT,unique(turn_id,rank_no));
 CREATE TABLE evaluation_run(id BIGINT AUTO_INCREMENT PRIMARY KEY,owner_id BIGINT NOT NULL,active_owner BIGINT UNIQUE,title VARCHAR(96),region VARCHAR(48),status VARCHAR(24),total INT,dataset TEXT,config TEXT,error_text VARCHAR(200),created_at DATETIME DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE evaluation_item(run_id BIGINT,seq INT,result_json TEXT,PRIMARY KEY(run_id,seq));
+
+CREATE TABLE export_job (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY COMMENT '主键',
+  `user_id` BIGINT NOT NULL COMMENT '发起人 → account',
+  `kind` VARCHAR(48) NOT NULL COMMENT '报表类型',
+  `filters` TEXT NOT NULL COMMENT '权限及筛选快照',
+  `template_ver` VARCHAR(32) NOT NULL COMMENT '模板版本',
+  `status` VARCHAR(24) NOT NULL COMMENT '状态',
+  `file_id` BIGINT NULL COMMENT '成果 → attachment',
+  `error_text` TEXT NULL COMMENT '失败原因',
+  version INT NOT NULL DEFAULT 0,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  FOREIGN KEY (user_id) REFERENCES account(id),
+  FOREIGN KEY (file_id) REFERENCES attachment(id),
+  KEY (user_id,created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='导出任务';
+
+CREATE TABLE quarter_report (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY COMMENT '主键',
+  `port_id` BIGINT NOT NULL COMMENT '监管港 → port',
+  `year_no` INT NOT NULL COMMENT '年份',
+  `quarter_no` INT NOT NULL COMMENT '季度',
+  `revision` INT NOT NULL COMMENT '修订',
+  `metrics` TEXT NOT NULL COMMENT '指标分子分母',
+  `job_id` BIGINT NOT NULL COMMENT '导出任务 → export_job',
+  version INT NOT NULL DEFAULT 0,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  FOREIGN KEY (port_id) REFERENCES port(id),
+  FOREIGN KEY (job_id) REFERENCES export_job(id),
+  UNIQUE (port_id,year_no,quarter_no,revision),
+  CHECK (quarter_no BETWEEN 1 AND 4)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='季报快照';
+CREATE TABLE report_document(attachment_id BIGINT PRIMARY KEY,content BLOB NOT NULL);

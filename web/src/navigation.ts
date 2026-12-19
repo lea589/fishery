@@ -3,6 +3,7 @@ import {HomeFilled,Ship,User,Key,Document,OfficeBuilding,Location,Collection,Clo
 export const pages=[
   {path:'/home',component:()=>import('./Overview.vue'),meta:{title:'档案概览',group:'工作台',icon:HomeFilled,permission:'fleet:read'}},
   {path:'/dashboard',component:()=>import('./analytics/Dashboard.vue'),meta:{title:'监管统计',group:'工作台',icon:DataAnalysis,permission:'analytics:read'}},
+  {path:'/reports',component:()=>import('./analytics/Reports.vue'),meta:{title:'台账与报表',group:'工作台',icon:Document,permission:'report:export'}},
   {path:'/fleet',component:()=>import('./Fleet.vue'),meta:{title:'渔船档案',group:'基础档案',icon:Ship,permission:'fleet:read'}},
   {path:'/crew',component:()=>import('./crew/Crew.vue'),meta:{title:'船员管理',group:'基础档案',icon:UserFilled,permission:'crew:read'}},
   {path:'/licenses',component:()=>import('./license/Ledger.vue'),meta:{title:'证照台账',group:'基础档案',icon:Postcard,permission:'license:read'}},

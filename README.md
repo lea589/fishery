@@ -2,7 +2,7 @@
 
 每个阶段的开发、审查、复测、提交和双仓库推送流程见[项目开发与交付规范](AGENTS.md)。
 
-已实现 M12 登录、角色授权、动态导航、用户管理、个人中心、机构、港口、数据字典、系统参数、登录与操作日志、消息中心、M01 渔船档案与设备台账、M02 船员与任职管理、M03 证照台账与到期提醒、M04 合规规则、M05 出海报备与审批、M06 船位监控与风险预警、M07 气象与应急、M08 违规与整改、M09 法规知识库、智能问答、只读业务联查、检索评测和 M10 监管统计。原型和需求文档位于上级目录。当前工程使用示范船舶数据，不执行真实行政审批。
+已实现 M12 登录、角色授权、动态导航、用户管理、个人中心、机构、港口、数据字典、系统参数、登录与操作日志、消息中心、M01 渔船档案与设备台账、M02 船员与任职管理、M03 证照台账与到期提醒、M04 合规规则、M05 出海报备与审批、M06 船位监控与风险预警、M07 气象与应急、M08 违规与整改、M09 法规知识库、智能问答、只读业务联查、检索评测、M10 监管统计和 M11 台账与报表。原型和需求文档位于上级目录。当前工程使用示范船舶数据，不执行真实行政审批。
 
 ## 在 IDEA 直接启动
 
@@ -52,7 +52,7 @@ npm run dev
 ## MySQL 辅助启动与初始化
 
 IDEA 日常启动不需要脚本。如需在没有环境变量的终端临时输入密码，可以在根目录运行 .\start-mysql.ps1。该脚本使用 dev 环境。启动前确保端口空闲。
-仅全新开发空库按顺序执行 deploy/01_schema.sql 和 deploy/02_dev_seed.sql。已有库不要重复导入这两个文件。新库和旧库均在目标库运行 deploy/03_account_profile.sql，新增个人联系方式和最近登录时间表。随后执行 deploy/04_role_permissions.sql 补齐详情权限，再执行 deploy/05_directory_permissions.sql 初始化机构和港口权限，执行 deploy/06_dictionaries.sql 创建数据字典并补齐权限，执行 deploy/07_platform.sql 补齐系统参数与登录日志权限，再执行 deploy/08_analytics.sql 授予监管统计权限，接着执行 deploy/09_fleet.sql、deploy/10_crew.sql、deploy/11_license.sql、deploy/12_compliance.sql、deploy/13_voyage.sql、deploy/14_tracking.sql、deploy/15_emergency.sql、deploy/16_enforcement.sql、deploy/17_knowledge.sql、deploy/18_chat.sql 和 deploy/19_evaluation.sql。MySQL 配置不自动执行任何建表或种子脚本。启动时只读检查数据库名、账号、个人资料、船舶和字典表结构。初始数据包含 staff、west、owner，不包含 admin。
+仅全新开发空库按顺序执行 deploy/01_schema.sql 和 deploy/02_dev_seed.sql。已有库不要重复导入这两个文件。新库和旧库均在目标库运行 deploy/03_account_profile.sql，新增个人联系方式和最近登录时间表。随后执行 deploy/04_role_permissions.sql 补齐详情权限，再执行 deploy/05_directory_permissions.sql 初始化机构和港口权限，执行 deploy/06_dictionaries.sql 创建数据字典并补齐权限，执行 deploy/07_platform.sql 补齐系统参数与登录日志权限，再执行 deploy/08_analytics.sql 授予监管统计权限，接着执行 deploy/09_fleet.sql、deploy/10_crew.sql、deploy/11_license.sql、deploy/12_compliance.sql、deploy/13_voyage.sql、deploy/14_tracking.sql、deploy/15_emergency.sql、deploy/16_enforcement.sql、deploy/17_knowledge.sql、deploy/18_chat.sql、deploy/19_evaluation.sql 和 deploy/20_reporting.sql。MySQL 配置不自动执行任何建表或种子脚本。启动时只读检查数据库名、账号、个人资料、船舶和字典表结构。初始数据包含 staff、west、owner，不包含 admin。
 
 ## 前端开发与验收范围
 
@@ -135,7 +135,7 @@ IDEA 日常启动不需要脚本。如需在没有环境变量的终端临时输
 - FLEET 按截止时点的 vessel_history 取最新状态和港口。没有任何快照时用当时已建档的当前船舶。船型和作业方式使用现有船舶主表，历史快照尚无这两项标准字段。
 - CERT 按在册船和截止时在船人员计算。当前以登记、检验、捕捞许可作为船舶基准，适任、保险作为人员基准。已录入其他类型同时统计。按主体和类型优先按核验时间选择版本，同一核验时间再按修订号和记录 ID 排序。最近已核验证照撤销后不回退至旧证。缺证统计表示未录入相应记录，不代表行政认定。证照撤销未设独立时间列，历史查询以状态更新时间估算，后续 M03 需补充状态流水。
 - PASS 按航次监管港归属，先取首次 SUBMIT，忽略 ERROR，再按日期筛选。ALLOW 为通过。BOUNDARY、OFFLINE 以 alert.first_at 计事件。RESPONSE 按上报时间取已到期工单，首响不晚于截止时间为按时。VIOLATION 按发生时间统计，排除 REVOKED、CANCELLED 和 VOID。后续业务模块落地时需统一事件编码。
-- dev 默认标注教学数据。页面不填充模拟结果。明细显示业务记录 ID，导出属于 M11。当前聚合在后端按授权查询后进行内存分组与分页，大数据量场景尚未压测。
+- dev 默认标注教学数据。页面不填充模拟结果。明细显示业务记录 ID，有报表权限时可以导出所有匹配行。当前聚合在后端按授权查询后进行内存分组与分页，大数据量场景尚未压测。
 
 ## M01 渔船档案及设备
 
@@ -343,3 +343,14 @@ Redis 测试写入随机键，设置 30 秒过期并在读取后删除。MinIO �
 ```
 
 测试集问题和候选子块可能发送至百炼，请勿导入敏感信息。仅检索评测，无依据题统计空召回，不代表生成模型的拒答率。评分和重跑约束见 [技术设计](M09-技术设计.md)。在 server 下执行 `mvn test "-Dtest=EvaluationTest"` 可离线验证。显式运行 `mvn test "-Dtest=HybridRetrievalIT"` 会使用临时 Milvus 集合和百炼真实接口，可能计费。
+
+## M11 台账与报表
+
+已执行 01 至 19 的库运行 [20_reporting.sql](deploy/20_reporting.sql)。沿用 export_job、quarter_report 和 attachment，新增 report_document 存储文件。首次给 STAFF 授予 report:export 和 report:revise，重新登录后进入「工作台 → 台账与报表」。其他角色按需分配 analytics:read 及其下的导出权限。只有修订季报还需要 report:revise。账号必须有授权港。
+
+- 选择出海、预警处置或违规台账，按实际出港、首发或违规发生日期筛选并导出 XLSX。违规台账保留撤销与冲销。审批人及核销人只显示首字，事实中的连续长数字做遮盖，避免在事实中填写个人信息。工单首响取关联事件的最早响应，归档取最后一次归档。
+- 在「监管统计」点击指标，再点「导出全部明细」。沿用已应用的日期、港口、船型、作业方式、统计时刻和看板查询。任务执行时读取业务记录，期间的纠错或撤销可能影响结果。到「我的任务」查看进度、下载或重试。普通任务只对本人可见，下载仍需原港口权限。
+- 北京时间每季度首日按港生成上季度 PDF，启动时补查最近一个完整季度。选择该港具备三项权限的最小有效账号 ID 作为自动任务发起人。无合资格账号的港跳过。失败时发起人可以重试，也可由有权人员手动重算。选择单港和已结束季度生成新修订，「季报历史」对有导出权限的本港账号开放。界面提供最近 20 个完整季度。
+- 使用演示模板。PDFBox 默认读取 C:/Windows/Fonts/simhei.ttf，其他部署请用环境变量 FISHERY_REPORT_FONT 指定可嵌入、覆盖中文的 TrueType 字体文件路径。缺失时季报任务会失败，配置后重启重试。Excel 使用 Apache POI，独立于 PDF 字体。
+- POST /api/v1/exports 提交 kind、start、end 及可选 port、type、operation、cutoff，返回 HTTP 202 和任务 ID。kind 可取 VOYAGE、ALERT、PENALTY、QUARTER 或看板的七种指标编码，季度请求须包含单港和完整起止日期。GET 同路径分页查询，quarters=true 查询季报历史。GET /{id} 查询单项，GET /{id}/file 下载，POST /{id}/retry 重试。写请求沿用 CSRF 校验。
+- 当前面向单实例教学部署，后台串行生成，重启后恢复未完成任务。文件和修订保存在数据库，需随库备份。测试和剩余限制见 [M11 代码审查](M11-代码审查.md)。

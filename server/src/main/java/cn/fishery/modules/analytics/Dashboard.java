@@ -27,8 +27,8 @@ public class Dashboard {
     }
 
     record Port(String id,String name){}
-    enum Metric { FLEET,CERT,PASS,BOUNDARY,OFFLINE,RESPONSE,VIOLATION }
-    record Item(String id,String number,String name,String port,String operation,String date,String subject,String result,boolean met){}
+    public enum Metric { FLEET,CERT,PASS,BOUNDARY,OFFLINE,RESPONSE,VIOLATION }
+    public record Item(String id,String number,String name,String port,String operation,String date,String subject,String result,boolean met){}
     record Count(int total,long passed,long vessels){}
     record Month(String month,int total,int passed,int violations){}
     record Series(String name,int value){}
