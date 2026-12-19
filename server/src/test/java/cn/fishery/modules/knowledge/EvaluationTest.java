@@ -31,6 +31,7 @@ class EvaluationTest extends RetrievalFixture {
         """;
 
     @BeforeEach void setup(){
+        db.update("delete from evaluation_reference");
         db.update("delete from evaluation_item");
         db.update("delete from evaluation_run");
         db.update("delete from chunk");
@@ -82,6 +83,19 @@ class EvaluationTest extends RetrievalFixture {
         assertThrows(ResponseStatusException.class,()->service.start(staff,null,id));
         assertEquals(d,service.detail(staff,id));
     }
+    @Test void referenceVisibleOnlyToEvaluatorsAndNeverMutable()throws Exception{
+        var original=waitFor(service.start(staff,k.parse(data),null));
+        var snapshot=new EvaluationService.Detail(-1,"DONE",original.dataset(),original.config(),
+            original.items(),original.report(),List.of());
+        db.update("insert into evaluation_reference values(1,'共享快照','全国',2,current_date,?)",k.encode(snapshot));
+        assertEquals(1,service.list(west).size());
+        assertEquals(snapshot,service.detail(west,-1));
+        assertThrows(ResponseStatusException.class,()->service.detail(owner,-1));
+        assertThrows(ResponseStatusException.class,()->service.cancel(staff,-1));
+        assertThrows(ResponseStatusException.class,()->service.start(west,null,-1L));
+        assertEquals(snapshot,service.detail(staff,-1));
+    }
+
     @Test void rankingMath(){
         var score=score(List.of(8L,7L,9L),List.of(7L,9L));
         assertEquals(.5,score.mrr());

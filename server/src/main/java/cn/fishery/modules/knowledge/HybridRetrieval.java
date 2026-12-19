@@ -50,16 +50,33 @@ class HybridRetrieval implements DocumentRetriever {
 
     private static final String ACTIVE="""
         d.status='PUBLISHED' and d.valid_from<=? and (d.valid_to is null or d.valid_to>?)
-        and d.region in ('全国',?) and exists
+        and d.region in ('全国',?,?,?,?) and exists
         (select 1 from ingest_job j where j.doc_id=d.id and j.status='DONE' and j.stage='DONE')
         """;
 
     Result search(String question,String area){
         return search(question,area,null,(day,docs)->{});
     }
+    static String canonical(String region){
+        return switch(region){
+            case "湛江","广东湛江","广东省湛江市" -> "湛江市";
+            case "广东" -> "广东省";
+            default -> region;
+        };
+    }
+    private static String province(String region){
+        return "湛江市".equals(canonical(region))?"广东省":"全国";
+    }
+    private static String shortName(String region){
+        return switch(canonical(region)){
+            case "湛江市" -> "湛江";
+            case "广东省" -> "广东";
+            default -> region;
+        };
+    }
     List<Long> versions(LocalDate date,String region){
         return k.db.queryForList("select d.id from doc_version d where "+ACTIVE+" order by d.id",
-            Long.class,date,date,region);
+            Long.class,date,date,region,canonical(region),province(region),shortName(region));
     }
     record Settings(String collection,String embedding,String reranker,int depth,int rrfK,int fused,int limit){}
     Settings settings(){return new Settings(index.collection(),embedding,reranker,LegalIndex.SEARCH_DEPTH,RRF_K,FUSED_LIMIT,TOP);}
@@ -176,7 +193,7 @@ class HybridRetrieval implements DocumentRetriever {
                 if(s.doc==h.doc()&&s.excerpt.equals(h.piece().content())&&k.parse(r.getString(13)).path("parent").asLong()==s.parent
                     &&from>=0&&to>from&&to<=s.text.length()&&s.text.substring(from,to).equals(s.excerpt))
                     sources.put(s.child,s);
-            },date,date,region);
+            },date,date,region,canonical(region),province(region),shortName(region));
         return sources;
     }
 }

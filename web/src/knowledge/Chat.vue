@@ -15,7 +15,13 @@ async function choices(){
   boats.value=await auth.api<Boat[]>('/chat/vessels')
   if(!boats.value.some(b=>b.id===vessel.value))vessel.value=undefined
 }
-const search=ref(''),draft=ref(''),region=ref('全国'),busy=ref(false),loading=ref(false)
+const search=ref(''),draft=ref(''),region=ref('湛江市'),busy=ref(false),loading=ref(false)
+function official(locator?:string){
+  try{
+    const url=new URL(JSON.parse(locator||'{}').source)
+    return url.protocol==='https:'&&url.hostname.endsWith('.gov.cn')?url.href:undefined
+  }catch{return undefined}
+}
 const log=ref<HTMLElement>(),examples=['出航前应检查哪些救生设备？','办理渔业捕捞许可证需要哪些材料？','休渔期间有哪些限制？']
 const filtered=computed(()=>sessions.value.filter(s=>s.title.includes(search.value.trim())))
 const title=computed(()=>sessions.value.find(s=>s.id===current.value)?.title||'新会话')
@@ -34,7 +40,7 @@ async function open(id:number){
     current.value=id
     vessel.value=undefined
     draft.value=''
-    region.value=last.value?.region||'全国'
+    region.value=last.value?.region||'湛江市'
     await choices()
     scroll()
   }catch(e){report(e)}finally{loading.value=false}
@@ -156,7 +162,9 @@ onBeforeUnmount(()=>{disposed=true;if(busy.value&&last.value?.id)void stop();con
         </div>
         <details v-for="(s,n) in t.sources" :key="n">
           <summary>[{{n+1}}] {{s.title}} · {{s.clause}} · 第 {{s.revision}} 版</summary>
-          <small>{{s.code}} · {{s.region}} · 回答时的原文</small>
+          <small>{{s.code}} · {{s.region}} · 回答时的原文
+            <a v-if="official(s.parentLocator)" :href="official(s.parentLocator)" target="_blank" rel="noopener noreferrer">查看官方原文</a>
+          </small>
           <p>{{s.text}}</p>
         </details>
         <ElButton v-if="t.answer" text size="small" :icon="CopyDocument" @click="copy(t)">复制</ElButton>
@@ -167,7 +175,12 @@ onBeforeUnmount(()=>{disposed=true;if(busy.value&&last.value?.id)void stop();con
       <ElInput v-model="draft" type="textarea" :rows="3" resize="none" maxlength="2000" show-word-limit :disabled="locked||running"
         placeholder="输入法规或船舶问题，Enter 发送，Shift + Enter 换行" @keydown.enter.exact="enter"/>
       <div class="tools">
-        <span>适用地区</span><ElInput v-model="region" placeholder="全国" maxlength="48" :disabled="locked||running"/>
+        <span>适用地区</span>
+        <ElSelect v-model="region" aria-label="适用地区" filterable allow-create default-first-option :disabled="locked||running">
+          <ElOption value="湛江市" label="湛江市（含省、全国）"/>
+          <ElOption value="广东省" label="广东省（含全国）"/>
+          <ElOption value="全国"/>
+        </ElSelect>
         <ElSelect v-if="boats.length" v-model="vessel" clearable filterable aria-label="选择船舶" placeholder="选择船舶（可选）" :disabled="locked||running" @visible-change="v=>{if(v)choices().catch(report)}">
           <ElOption v-for="b in boats" :key="b.id" :value="b.id" :label="b.number+' · '+b.name"/>
         </ElSelect>

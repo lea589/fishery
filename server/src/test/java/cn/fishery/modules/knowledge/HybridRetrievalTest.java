@@ -1,6 +1,7 @@
 package cn.fishery.modules.knowledge;
 
 import cn.fishery.modules.knowledge.HybridRetrieval.Rank;
+import cn.fishery.modules.knowledge.HybridRetrieval.Source;
 import cn.fishery.modules.knowledge.LegalIndex.Hit;
 import java.util.*;
 import java.util.stream.IntStream;
@@ -20,6 +21,20 @@ class HybridRetrievalTest extends RetrievalFixture {
     @MockitoBean LegalIndex index;
     @MockitoBean EmbeddingModel model;
     @MockitoBean Reranker reranker;
+
+    @Test void zhanjiangIncludesProvinceWithoutExposingCityToOtherScopes(){
+        var national=new Hit(901,clause(901,"全国","全国条款"),.8);
+        var province=new Hit(902,clause(902,"广东省","省级条款"),.7);
+        var city=new Hit(903,clause(903,"湛江市","市级条款"),.6);
+        clause(904,"阳江市","其他城市");
+        assertEquals(List.of(901L),retrieval.versions(today,"全国"));
+        assertEquals(List.of(901L,902L),retrieval.versions(today,"广东"));
+        var ids=List.of(901L,902L,903L);
+        when(index.dense(eq(ids),any())).thenReturn(List.of(national,province,city));
+        when(index.sparse(ids,question)).thenReturn(List.of());
+        when(reranker.rank(any(),any(),eq(5))).thenThrow(new IllegalStateException());
+        assertEquals(ids,retrieval.search(question,"湛江").sources().stream().map(Source::doc).toList());
+    }
 
     @Test void emptyOrInvalidDoesNotCallVendors(){
         assertThrows(IllegalArgumentException.class,()->retrieval.search("  ",null));

@@ -8,7 +8,7 @@ import Pager from '../system/Pager.vue'
 interface Doc {
   id:number;next_revision:number;doc_code:string;title:string;revision:number;region:string;valid_from:string;valid_to:string|null
   file_name:string;sha256:string;stage:string|null;status:string;version:number;counts:string;error_text:string
-  parents:number;children:number
+  parents:number;children:number;config?:string
 }
 interface Block {id:number;clause:string;content:string;locator:string;metadata:string;strategy:string}
 const auth=useSession(),base='/documents'
@@ -103,6 +103,10 @@ async function change(){
     ElMessage.success(names[operation.value]+'成功')
   }catch(e){ElMessage.error((e as Error).message)}finally{busy.value=false}
 }
+function origin(d:Doc){
+  const info=JSON.parse(d.config||'{}')
+  if(info.split==='HYT-R1')return info as {source:string;scope:string;snapshotStart:boolean}
+}
 function progress(d:Doc){
   const count=JSON.parse(d.counts||'{}')
   return (stages[d.stage||'']||'')+(count.total?' · '+count.done+'/'+count.total:'')
@@ -129,7 +133,7 @@ function progress(d:Doc){
       <tbody><tr v-for="d in rows" :key="d.id">
         <td><button class="title" @click="preview(d)">{{d.title}}</button><small>{{d.doc_code}}</small></td>
         <td>V{{d.revision}}</td><td>{{d.region}}</td>
-        <td>{{d.valid_from}}<small>{{d.valid_to||'长期有效'}}</small></td>
+        <td>{{d.valid_from}}<small v-if="origin(d)?.snapshotStart">快照起点</small><small>{{d.valid_to||(origin(d)?'未标注截止日':'长期有效')}}</small></td>
         <td>{{d.parents}} / {{d.children}}</td>
         <td><ElTag :type="status(d)==='生效中'?'success':d.status==='FAILED'?'danger':d.status==='QUEUED'?'primary':'info'">{{status(d)}}</ElTag>
           <small v-if="d.status==='QUEUED'">{{progress(d)}}</small></td>
@@ -165,7 +169,10 @@ function progress(d:Doc){
       <header><h3>{{selected.title}} · V{{selected.revision}}</h3><ElTag>{{status(selected)}}</ElTag>
         <a v-if="selected.stage" :href="'/api/v1/documents/'+selected.id+'/file'" target="_blank" rel="noopener">{{selected.file_name.toLowerCase().endsWith('.pdf')?'预览 PDF':'下载原件'}}</a>
       </header>
-      <small>{{selected.doc_code}} · {{selected.region}} · {{selected.valid_from}} 至 {{selected.valid_to||'长期'}}</small>
+      <small>{{selected.doc_code}} · {{selected.region}} · {{origin(selected)?.snapshotStart?'快照起点':'生效日'}} {{selected.valid_from}} · {{selected.valid_to||'未标注截止日'}}</small>
+      <p v-if="origin(selected)">正式法规 R1 · {{origin(selected)?.scope}} ·
+        <a :href="origin(selected)?.source" target="_blank" rel="noopener noreferrer">查看官方原文</a>
+      </p>
       <div v-if="selected.stage" class="notice">{{selected.file_name}} · {{progress(selected)}}<small>SHA-256 {{selected.sha256}}</small></div>
       <div v-else class="notice">系统内置教学条款，保留原规则绑定，仅供查阅。</div>
       <p role="alert" v-if="detailError||selected.error_text">{{detailError||selected.error_text}}

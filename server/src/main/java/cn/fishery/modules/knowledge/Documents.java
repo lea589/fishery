@@ -31,7 +31,7 @@ class Documents {
         k.user(p,"manage");
         return Result.ok(Map.of("today",now().toLocalDate(),"items",k.rows("""
             select d.id,d.doc_code,d.title,d.region,d.revision,d.version,d.valid_from,d.valid_to,d.status,
-            a.file_name,a.sha256,j.stage,j.error_text,j.counts,
+            a.file_name,a.sha256,j.stage,j.error_text,j.counts,j.config,
             (select max(v.revision)+1 from doc_version v where v.doc_code=d.doc_code) next_revision,
             (select count(*) from chunk c where c.doc_id=d.id and c.strategy='CLAUSE') parents,
             (select count(*) from chunk c where c.doc_id=d.id and c.strategy='CHILD') children

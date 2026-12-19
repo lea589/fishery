@@ -11,10 +11,12 @@ const rows=ref<Row[]>([]),id=ref(0),detail=ref<Detail>(),busy=ref(false),loading
 const current=computed(()=>rows.value.find(r=>r.id===id.value))
 const running=computed(()=>rows.value.some(r=>r.status==='RUNNING'))
 const report=computed(()=>detail.value?.report)
-const show=ref(false),browse=ref(false),term=ref(''),area=ref('全国'),clauses=ref<Clause[]>([])
+const show=ref(false),browse=ref(false),term=ref(''),area=ref('湛江市'),clauses=ref<Clause[]>([])
 const template=JSON.stringify({title:'出航安全检索评测',region:'全国',questions:[
   {question:'出航前应检查哪些救生设备？',gold:[1]},{question:'如何办理与法规库无关的事项？',gold:[]}]},null,2)
 const raw=ref(''),seq=ref(0),item=computed(()=>detail.value?.items[seq.value])
+const reference=computed(()=>detail.value?.references?.[seq.value])
+const benchmark=computed(()=>id.value<0)
 const state:Record<string,string>={RUNNING:'运行中',DONE:'已完成',CANCELLED:'已停止',FAILED:'失败'}
 const beijing=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',dateStyle:'short',timeStyle:'short'})
 function created(value:string){
@@ -108,8 +110,8 @@ function edit(){
       <div class="bar"><h3>实验历史</h3><ElButton text :icon="Refresh" aria-label="刷新历史" @click="refresh()"/></div>
       <p v-if="!rows.length" class="hint">暂无实验记录</p>
       <button v-for="r in rows" :key="r.id" :class="{selected:id===r.id}" @click="select(r.id)">
-        <strong>#{{r.id}} {{r.title}}</strong>
-        <small>{{created(r.created_at)}} · {{r.total}} 题</small>
+        <strong>{{r.id<0?'正式实验':'#'+r.id}} · {{r.title}}</strong>
+        <small>{{r.id<0?r.created_at.slice(0,10):created(r.created_at)}} · {{r.total}} 题</small>
         <span>{{state[r.status]}} · {{r.region}}</span>
       </button>
     </section>
@@ -125,19 +127,20 @@ function edit(){
         <ElButton v-if="current.status==='RUNNING'" @click="stop">停止评测</ElButton>
         <template v-else-if="detail">
           <ElButton :disabled="running" @click="edit">编辑副本</ElButton>
-          <ElButton :disabled="running||busy" :icon="Refresh" @click="start(true)">同配置重跑</ElButton>
+          <ElButton v-if="!benchmark" :disabled="running||busy" :icon="Refresh" @click="start(true)">同配置重跑</ElButton>
         </template>
       </div>
-      <p class="hint">{{current.region}} · 已处理 {{current.completed}} / {{current.total}} 题</p>
+      <p v-if="benchmark" class="hint">只读快照 · 全国、广东省、湛江市 · {{current.total}} 题 · 编辑副本后可按当前语料重新评测</p>
+      <p v-else class="hint">{{current.region}} · 已处理 {{current.completed}} / {{current.total}} 题</p>
       <ElProgress v-if="current.status==='RUNNING'" :percentage="Math.floor(current.completed*100/current.total)"/>
       <p v-if="loading">正在读取记录…</p>
       <p v-if="current.error_text" role="alert">{{current.error_text}}</p>
       <template v-if="detail">
         <details><summary>语料与检索配置</summary>
-          <p>{{detail.config.day}} · 版本编号 {{detail.config.versions.join('、')}} · {{detail.config.protocol}}</p>
+          <p>{{detail.config.day}} · {{benchmark?'映射后的平台版本编号':'版本编号'}} {{detail.config.versions.join('、')}} · {{detail.config.protocol}}</p>
           <p>{{detail.config.settings.collection}} · {{detail.config.settings.embedding}} · {{detail.config.settings.reranker}}</p>
           <p>各召回 {{detail.config.settings.depth}} 条 · RRF 常数 {{detail.config.settings.rrfK}} · 融合前 {{detail.config.settings.fused}} 条 · 截取前 {{detail.config.settings.limit}} 条再去重</p>
-          <p>语料 SHA-256 {{detail.config.corpusHash}}</p><p>问题集 SHA-256 {{detail.config.datasetHash}}</p>
+          <p>{{benchmark?'原始父块文件':'语料'}} SHA-256 {{detail.config.corpusHash}}</p><p>问题集 SHA-256 {{detail.config.datasetHash}}</p>
         </details>
         <div class="bar export"><h3>四组对照</h3>
           <ElButton v-if="report" size="small" :icon="Download" @click="summaryCsv(detail)">指标 CSV</ElButton>
@@ -146,7 +149,7 @@ function edit(){
         <template v-if="report">
           <div class="stats">RRF 相对 Dense 的召回率差值
             <b>{{report.recallGainPoints===null?'暂无配对数据':report.recallGainPoints.toFixed(2)+' 个百分点'}}</b>
-            （{{report.paired}} 题） · 整链平均 {{report.averageMs.toFixed(1)}} ms，最长 {{report.maxMs}} ms
+            （{{report.paired}} 题） · {{benchmark?'原实验记录':'整链'}}平均 {{report.averageMs.toFixed(1)}} ms，最长 {{report.maxMs}} ms
           </div>
           <Chart v-if="report.summary.some(s=>s.mean)" :option="option" summary="四种检索方案的四项指标，具体数值见表格"/>
           <div class="table"><table>
@@ -156,7 +159,7 @@ function edit(){
               <td>{{s.scored}}</td><td :class="{warn:s.failed}">{{s.failed}}</td><td>{{s.empty}} / {{s.negatives}}</td>
             </tr></tbody>
           </table></div>
-          <p class="hint">仅对有标准条款且成功的题取平均。无依据题统计空召回，未测试生成模型拒答。四组共用召回，整链耗时包含重排。</p>
+          <p class="hint">按有依据且成功的题取平均。召回率衡量条款检索，不代表回答正确率。四组共用召回，{{benchmark?'时间不含预先计算的向量，未记录分路耗时。':'整链耗时包含重排。'}}</p>
         </template>
         <div v-if="item" class="review">
           <h3>逐题核对</h3>
@@ -164,7 +167,14 @@ function edit(){
             <ElOption v-for="(it,i) in detail.items" :key="i" :value="i" :label="(i+1)+' · '+it.input.question"/>
           </ElSelect>
           <p>{{item.input.question}}</p>
-          <p class="hint">标准父块 {{item.input.gold.join('、')||'无依据'}} · 整链 {{item.millis.TOTAL}} ms · BM25 {{item.millis.BM25}} ms · Dense {{item.millis.DENSE}} ms · 重排 {{item.millis.RERANK??'—'}} ms</p>
+          <section v-if="reference" class="answer">
+            <strong>参考答案</strong><p>{{reference.answer}}</p>
+            <small>{{reference.source}}</small>
+            <a v-for="(url,n) in reference.urls" :key="url" :href="url" target="_blank" rel="noopener noreferrer">官方原文 {{n+1}}</a>
+          </section>
+          <p class="hint">标准父块 {{item.input.gold.join('、')||'无依据'}} · {{item.millis.TOTAL}} ms
+            <template v-if="!benchmark"> · BM25 {{item.millis.BM25}} ms · Dense {{item.millis.DENSE}} ms · 重排 {{item.millis.RERANK??'—'}} ms</template>
+          </p>
           <details v-for="g in item.groups" :key="g.method">
             <summary>{{methods[g.method]}} · {{g.error?'失败 · '+g.error:'父块 '+(g.parents.join('、')||'无')}} {{g.score?' · Recall@5 '+g.score.recall.toFixed(4):''}}</summary>
             <div v-for="h in g.top" :key="h.child" class="entry">
@@ -189,7 +199,7 @@ function edit(){
   </ElDialog>
   <ElDrawer v-model="browse" title="有效父条款编号" size="min(540px,95vw)">
     <div class="bar"><ElInput v-model="area" placeholder="地区" style="width:100px"/><ElInput v-model="term" placeholder="法规名、条号、正文" style="flex:1" @keyup.enter="lookup"/><ElButton type="primary" @click="lookup">查询</ElButton></div>
-    <p class="hint">含全国及所填地区，最多显示前 100 条。</p>
+    <p class="hint">含全国及所填地区，湛江市还含广东省。最多显示前 100 条。</p>
     <p v-if="!clauses.length">当前没有匹配的有效条款，请检查地区或入库状态。</p>
     <div v-for="c in clauses" :key="c.id" class="entry"><b>#{{c.id}} · {{c.title}} V{{c.revision}} · {{c.clause}}</b><p>{{c.excerpt}}</p></div>
   </ElDrawer>
@@ -221,6 +231,8 @@ details,.entry{padding:10px 0;border-bottom:1px solid var(--fish-line);overflow-
 summary{cursor:pointer;color:#125c9f}
 .entry p{white-space:pre-wrap}
 .review p{margin-top:8px}
+.answer{margin-top:12px;background:#f2f6fb;border-left:3px solid #1765ab;padding:12px 16px}
+.answer a{margin-right:16px;color:#125c9f}
 .warn,[role=alert]{color:#aa3f17;font-weight:bold}
 @media(max-width:960px){.workspace{grid-template-columns:1fr}.history{max-height:180px}.evaluation{padding:12px}}
 </style>

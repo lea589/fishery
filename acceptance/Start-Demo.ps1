@@ -33,7 +33,7 @@ function Invoke-DemoSql([string]$Sql) {
     $Sql | mysql @mysqlArgs $db
     if ($LASTEXITCODE) { throw '演练库初始化失败' }
 }
-foreach ($i in 1..20) {
+foreach ($i in 1..21) {
     $script = Get-Item ("$root/deploy/{0:D2}_*.sql" -f $i)
     Invoke-DemoSql (Get-Content -LiteralPath $script.FullName -Raw)
 }

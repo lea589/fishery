@@ -1,4 +1,4 @@
-export interface Source {title:string;region:string;revision:number;clause:string;text:string;excerpt:string;code:string}
+export interface Source {title:string;region:string;revision:number;clause:string;text:string;excerpt:string;code:string;parentLocator?:string}
 export interface Boat {id:number;number:string;name:string}
 interface Facts {vessel:number;number:string;name:string;checked:string;sections:{topic:string;label:string;lines:string[]}[]}
 export interface Turn {id:number;question:string;answer:string;region:string;status:string;sources:Source[]|null;notice:string;facts?:Facts;choose?:boolean}

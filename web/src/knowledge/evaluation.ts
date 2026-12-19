@@ -12,6 +12,7 @@ interface Group {method:Method;top:Hit[];parents:number[];score:Record<Metric,nu
 interface Item {input:Question;groups:Group[];millis:Record<string,number>;warnings:string[]}
 export interface Detail {
   id:number;status:string;dataset:Dataset;items:Item[]
+  references:{answer:string;source:string;urls:string[]}[]
   config:{day:string;versions:number[];datasetHash:string;corpusHash:string;protocol:string;settings:{
     collection:string;embedding:string;reranker:string;depth:number;rrfK:number;fused:number;limit:number}}
   report:{summary:Summary[];paired:number;recallGainPoints:number|null;averageMs:number;maxMs:number}|null

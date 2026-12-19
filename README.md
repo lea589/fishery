@@ -54,7 +54,7 @@ npm run dev
 ## MySQL 辅助启动与初始化
 
 IDEA 日常启动不需要脚本。如需在没有环境变量的终端临时输入密码，可以在根目录运行 .\start-mysql.ps1。该脚本使用 dev 环境。启动前确保端口空闲。
-先显式选择新建的开发空库，再在同一库按顺序执行 deploy/01_schema.sql 和 deploy/02_dev_seed.sql。种子脚本不会自动切换数据库。已有库不要重复导入这两个文件。新库和旧库均在目标库运行 deploy/03_account_profile.sql，新增个人联系方式和最近登录时间表。随后执行 deploy/04_role_permissions.sql 补齐详情权限，再执行 deploy/05_directory_permissions.sql 初始化机构和港口权限，执行 deploy/06_dictionaries.sql 创建数据字典并补齐权限，执行 deploy/07_platform.sql 补齐系统参数与登录日志权限，再执行 deploy/08_analytics.sql 授予监管统计权限，接着执行 deploy/09_fleet.sql、deploy/10_crew.sql、deploy/11_license.sql、deploy/12_compliance.sql、deploy/13_voyage.sql、deploy/14_tracking.sql、deploy/15_emergency.sql、deploy/16_enforcement.sql、deploy/17_knowledge.sql、deploy/18_chat.sql、deploy/19_evaluation.sql 和 deploy/20_reporting.sql。MySQL 配置不自动执行任何建表或种子脚本。启动时只读检查数据库名、账号、个人资料、船舶和字典表结构。初始数据包含 staff、west、owner，不包含 admin。
+先显式选择新建的开发空库，再在同一库按顺序执行 deploy/01_schema.sql 和 deploy/02_dev_seed.sql。种子脚本不会自动切换数据库。已有库不要重复导入这两个文件。新库和旧库均在目标库运行 deploy/03_account_profile.sql，新增个人联系方式和最近登录时间表。随后执行 deploy/04_role_permissions.sql 补齐详情权限，再执行 deploy/05_directory_permissions.sql 初始化机构和港口权限，执行 deploy/06_dictionaries.sql 创建数据字典并补齐权限，执行 deploy/07_platform.sql 补齐系统参数与登录日志权限，再执行 deploy/08_analytics.sql 授予监管统计权限，接着执行 deploy/09_fleet.sql、deploy/10_crew.sql、deploy/11_license.sql、deploy/12_compliance.sql、deploy/13_voyage.sql、deploy/14_tracking.sql、deploy/15_emergency.sql、deploy/16_enforcement.sql、deploy/17_knowledge.sql、deploy/18_chat.sql、deploy/19_evaluation.sql、deploy/20_reporting.sql 和 deploy/21_evaluation_reference.sql。MySQL 配置不自动执行任何建表或种子脚本。启动时只读检查数据库名、账号、个人资料、船舶和字典表结构。初始数据包含 staff、west、owner，不包含 admin。
 
 ## 前端开发与验收范围
 
@@ -250,6 +250,30 @@ dev 未设置 FISH_CREW_KEY 时首次启动在当前用户主目录 .fishery/cre
 3. 独立下发整改或关联有效违规，填写隐患、要求和期限。责任人为当前船东，变更船东时同步转交未结任务。船东或有权限的有效代办人确认后可保存草稿，正式提交须提供措施、完成时间和证明。附件单份最多 3 MB，存放在数据库。
 4. 监管员填写复查意见后退回或销号，退回后重新提交证明。每分钟扫描逾期任务。未销号任务跨年继续计入 R-011。销号不减分，撤销违规不会自动销号。详见 [M08 代码审查](M08-代码审查.md)。
 
+## M09 正式法规与百题 R1
+
+已有库和新库均在 20 之后执行 [21_evaluation_reference.sql](deploy/21_evaluation_reference.sql)。该脚本只创建只读基准表，可重复执行。未导入基准时，评测页保留个人实验功能。
+
+### 开发库安装与核验
+
+需要解压后的 R1 实验资料目录，其中包含原件、校核目录、法规百题.json、实验/ranks.json 和实验/M09复算.json。还需要原始 Milvus 集合 hyt_law_r1_261219 在线可查询。仓库不分发这些数据。只在指定本地开发库执行，不在生产启动时自动导入。先按 M09-A 启动服务并配置数据库和 MinIO。以下命令在 server 目录运行。
+
+```powershell
+$r1 = (Resolve-Path '../../海渔通RAG正式实验').Path
+mvn test "-Dtest=OfficialCorpusIT" "-Dfishery.installR1=true" "-Dfishery.r1Database=fishery_dev" "-Dfishery.r1Dir=$r1" "-Dfishery.r1Actor=staff"
+```
+
+安装账号须已启用并具有法规管理、评测两项权限，用于记录本地管理员执行的批次。安装器验证固定 R1 输入文件、原件摘要、父子偏移和源集合正文，向 MinIO 保存原件，在 MySQL 分配正式主键并将原向量复制到 legal_v1。试验集合不变。安装期间不要同时进行其他导入。临时隔离验证使用独立的 fishery_r1_check 数据库、r1_check 集合和独立 MinIO 桶，须同步指定 FISH_DB_URL、fishery.r1Database、fishery.milvus.collection 和 fishery.minio.bucket。
+
+重复执行已安装批次仅核验，不重新发布已停用的版本。MySQL 事务出错会回滚文档、块及快照，MinIO 和 Milvus 无分布式事务，失败时对照审计及有效文档号检查残留对象，禁止删除正在使用的集合。需要撤回现行检索时，在法规管理逐项停用 HYT-R1 版本。已完成评测和历史会话保留原快照。回退旧代码时保留新增表及数据。
+
+### 使用与边界
+
+- 「法规知识库」显示 31 份来源，合计 1,228 个父块、3,152 个子块。原件包含完整文件，检索仅覆盖选定条款。未单独核准生效日的 11 份资料按 2026-12-19 快照起点筛选，界面单独标记。快照起点不能视为法定施行日期。
+- 「法规问答」新会话默认湛江市，引用可展开并打开官方原文。仅查已发布且生效并完成索引的资料。回答仍采用融合后重排及既有降级规则。历史会话保留原地区和引用。
+- 「检索评测」优先展示 2026-12-20 完成的百题只读实验。有评测权限的用户共享此快照。负数 ID 表示只读基准，个人记录仍按所有者隔离。访问、导出不调用模型。编辑副本后可用当前索引另行运行，须确认费用。不要将旧实验数字主键直接导入其他库。
+- 原始排名经编号映射后由 M09 重新计算 400 组分数并校对原结果。BM25、Dense、RRF、RRF 加重排的 Recall@5 分别为 92%、93%、97%、95.5%。这些是条款检索指标。原记录时间不包含预先计算向量的时间，未单独记录分路延时。
+
 ## M09-A 基础环境
 
 [技术设计与分阶段验收](M09-技术设计.md) · [代码审查](M09-代码审查.md) · [整体验收与复测命令](M09-整体验收.md)
@@ -300,7 +324,7 @@ Redis 测试写入随机键，设置 30 秒过期并在读取后删除。MinIO �
 
 ## M09-C 法规混合检索
 
-后端内部检索器默认只查全国法规，指定地区时同时查全国和该地区。稠密向量与 BM25 各取前 20 条，RRF 融合前 10 条交百炼重排，前 5 条按父条款去重。任一路失败会标记降级，两路均失败时返回不可用，重排失败时沿用融合排名。聊天入口见下节。
+后端内部检索器默认只查全国法规，指定地区时同时查全国和该地区，湛江市另含广东省。稠密向量与 BM25 各取前 20 条，RRF 融合前 10 条交百炼重排，前 5 条按父条款去重。任一路失败会标记降级，两路均失败时返回不可用，重排失败时沿用融合排名。聊天入口见下节。
 
 在 server 目录执行 `mvn test "-Dtest=HybridRetrievalTest"` 可离线检查。真实联调需启动本机 Milvus 并配置百炼密钥，执行 `mvn test "-Dtest=HybridRetrievalIT"`。该命令使用隔离 H2 库和随机临时集合，向百炼发送模拟条款和问题，可能计费。
 
@@ -308,7 +332,7 @@ Redis 测试写入随机键，设置 30 秒过期并在读取后删除。MinIO �
 
 已有 01 至 17 的库执行 [18_chat.sql](deploy/18_chat.sql)。脚本增加会话内唯一请求号，首次给 STAFF、OWNER 和 ADMIN 授予 knowledge:chat。重启后端，在 web 目录执行 `npm ci` 安装依赖，启动前端后重新登录。进入「智能服务 → 法规问答」。密钥使用环境变量 DEEPSEEK_API_KEY 和 DASHSCOPE_API_KEY（也可用 ali_api）。
 
-- 法规和办理流程查询默认全国，指定地区时含全国与该地区。首次发送后保存会话，支持按标题搜索、改名。重新生成保留原轮次，删除会话会删除对应问答和来源。停止后保留已经核验写入的段落，异常退出的任务在四分钟后重新打开时标记已停止。
+- 新会话默认湛江市，同时检索全国和广东省条文。可切换到全国、广东省或输入其他地区。首次发送后保存会话，支持按标题搜索、改名。重新生成保留原轮次，删除会话会删除对应问答和来源。停止后保留已经核验写入的段落，异常退出的任务在四分钟后重新打开时标记已停止。
 - 问题、必要的同地区追问上下文及候选法规可能发送给百炼和 DeepSeek。请勿输入个人或内部信息。无有效法规时提示缺少依据。船舶业务查询见下节。
 - 可在法规更新前后分别提问，核对新回答来源及历史原文。编号核验只检查来源范围，条款是否支持结论仍需核对。
 - 在 server 下执行 `mvn test "-Dtest=ChatTest"` 离线验证。可选 `mvn test "-Dtest=LegalAnswerIT"` 会向 DeepSeek 发送一次模拟问题和条款，可能计费。
@@ -326,9 +350,9 @@ Redis 测试写入随机键，设置 30 秒过期并在读取后删除。MinIO �
 
 ## M09-F 检索评测
 
-已执行 01 至 18 的库运行 [19_evaluation.sql](deploy/19_evaluation.sql)。首次授予 STAFF、ADMIN 独立的 knowledge:evaluate 权限。每人只能查看、停止、导出和重跑自己的实验。需重启服务、重新登录，进入「智能服务 → 检索评测」。
+已执行 01 至 18 的库运行 [19_evaluation.sql](deploy/19_evaluation.sql)。首次授予 STAFF、ADMIN 独立的 knowledge:evaluate 权限。个人实验只允许本人查看、停止、导出和重跑。正式只读基准按评测权限共享。需重启服务、重新登录，进入「智能服务 → 检索评测」。
 
-1. 启动 M09 中间件，配置百炼密钥，先完成至少一份法规的入库与发布。评测不需要 DeepSeek。选择「查询条款编号」，按地区、标题、条号或原文查找父块 ID。地区默认全国，其他地区包含全国及指定地区。
+1. 启动 M09 中间件，配置百炼密钥，先完成至少一份法规的入库与发布。评测不需要 DeepSeek。选择「查询条款编号」，按地区、标题、条号或原文查找父块 ID。条款查询默认湛江市，包含全国、广东省和湛江市。
 2. 选择「新建评测」，导入 UTF-8 JSON 或粘贴内容。每组 1 至 200 道不同问题，每题最多 2000 字，gold 最多 50 个不同父块 ID。无依据题显式填空数组。下例的 9010 是占位值，须替换为当前语料的真实父块编号。
 3. 确认费用后运行。每题共用一次向量化和双路召回，有候选且两路正常时才调用重排。停止不撤回已发出的请求。缺少密钥、服务不可用和部分降级会影响可用组数，请检查各组失败数。
 4. 查看四组指标、整链耗时和逐题前五名。指标 CSV 提供四位小数的汇总对照表，完整 JSON 包含测试集、实验配置、原始数值、命中片段和失败标记。页面可用「同配置重跑」生成独立记录。若语料或配置已变化，使用「编辑副本」重新核对标准答案。

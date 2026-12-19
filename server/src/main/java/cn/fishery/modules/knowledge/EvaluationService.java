@@ -21,7 +21,9 @@ class EvaluationService {
     record Config(LocalDate day,List<Long> versions,String corpusHash,String datasetHash,
                   HybridRetrieval.Settings settings,String protocol){}
     record Job(long id,long owner,Dataset dataset,Config config){}
-    record Detail(long id,String status,Dataset dataset,Config config,List<Item> items,Report report){}
+    record Reference(String answer,String source,List<String> urls){}
+    record Detail(long id,String status,Dataset dataset,Config config,List<Item> items,Report report,
+                  List<Reference> references){}
     private final Knowledge k;
     private final HybridRetrieval retrieval;
     private final TransactionTemplate tx;
@@ -109,11 +111,16 @@ class EvaluationService {
     List<Map<String,Object>> list(Principal p){
         long user=owner(p);
         recover(user);
-        return k.rows("""
+        var result=new ArrayList<>(k.rows("""
+            select -id id,title,region,total,'DONE' status,measured_on created_at,total completed
+            from evaluation_reference order by measured_on desc
+            """));
+        result.addAll(k.rows("""
             select e.id,title,region,total,status,created_at,error_text,
             (select count(*) from evaluation_item i where i.run_id=e.id) completed
             from evaluation_run e where owner_id=? order by e.id desc
-            """,user);
+            """,user));
+        return result;
     }
     private Job load(long user,long id){
         return k.db.query("select dataset,config from evaluation_run where owner_id=? and id=?",(r,i)->
@@ -121,11 +128,16 @@ class EvaluationService {
             user,id).stream().findFirst().orElseThrow(Knowledge::missing);
     }
     Detail detail(Principal p,long id){
-        var job=load(owner(p),id);
+        long user=owner(p);
+        // Negative IDs are read-only snapshots, never accepted by load() for cancel/repeat.
+        if(id<0)return k.db.query("select detail from evaluation_reference where id=?",
+            (r,i)->k.json.convertValue(k.parse(r.getString(1)),Detail.class),-id)
+            .stream().findFirst().orElseThrow(Knowledge::missing);
+        var job=load(user,id);
         String status=k.db.queryForObject("select status from evaluation_run where id=?",String.class,id);
         var items=k.db.query("select result_json from evaluation_item where run_id=? order by seq",
             (r,i)->k.json.convertValue(k.parse(r.getString(1)),Item.class),id);
-        return new Detail(id,status,job.dataset,job.config,items,"DONE".equals(status)?report(items):null);
+        return new Detail(id,status,job.dataset,job.config,items,"DONE".equals(status)?report(items):null,List.of());
     }
 
     long start(Principal p,JsonNode body,Long repeat){

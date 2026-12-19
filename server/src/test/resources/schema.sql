@@ -273,6 +273,7 @@ CREATE TABLE qa_turn(id BIGINT AUTO_INCREMENT PRIMARY KEY,session_id BIGINT,seq 
 CREATE TABLE qa_source(id BIGINT AUTO_INCREMENT PRIMARY KEY,chunk_id BIGINT,turn_id BIGINT,rank_no INT,excerpt TEXT,unique(turn_id,rank_no));
 CREATE TABLE evaluation_run(id BIGINT AUTO_INCREMENT PRIMARY KEY,owner_id BIGINT NOT NULL,active_owner BIGINT UNIQUE,title VARCHAR(96),region VARCHAR(48),status VARCHAR(24),total INT,dataset TEXT,config TEXT,error_text VARCHAR(200),created_at DATETIME DEFAULT CURRENT_TIMESTAMP,updated_at DATETIME DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE evaluation_item(run_id BIGINT,seq INT,result_json TEXT,PRIMARY KEY(run_id,seq));
+CREATE TABLE evaluation_reference(id BIGINT PRIMARY KEY,title VARCHAR(96),region VARCHAR(48),total INT,measured_on DATE,detail CLOB);
 
 CREATE TABLE export_job (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY COMMENT '主键',
