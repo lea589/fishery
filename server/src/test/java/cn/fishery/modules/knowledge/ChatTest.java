@@ -48,6 +48,53 @@ class ChatTest {
         assertThrows(ResponseStatusException.class,()->store.begin(west,ask,UUID.randomUUID()));
         assertTrue(store.sessions(west).isEmpty());
     }
+    @Test void regionSelectionAndScope(){
+        assertEquals("湛江市",store.preview(staff,null).region());
+        assertEquals("广东省",store.preview(west,null).region());
+        assertEquals("船籍港",store.preview(staff,1L).source());
+        assertThrows(ResponseStatusException.class,()->store.preview(west,1L));
+        var auto=store.preview(staff,null);
+        assertEquals("全国",ChatRegion.resolve("国家对非法捕捞有什么规定","广东省",auto).region());
+        assertEquals("广东省",ChatRegion.resolve("广东省休渔规定","全国",auto).region());
+        assertEquals("湛江市",ChatRegion.resolve("广东省湛江市休渔规定","全国",auto).region());
+        assertEquals("全国",ChatRegion.resolve("休渔规定","全国",auto).region());
+        assertThrows(ResponseStatusException.class,()->ChatRegion.resolve("问题","未知",auto));
+        var t=store.begin(staff,new ChatStore.Ask(id,"渔船出海需要办理哪些证件？","",null,1L),UUID.randomUUID());
+        assertNull(t.plan());
+        assertEquals("船籍港",t.scope().source());
+    }
+    @Test @org.springframework.transaction.annotation.Transactional
+    void registryPortAndBusinessPortAreDifferent(){
+        db.update("update vessel set registry_id=2 where id=1");
+        assertEquals("湛江市",store.preview(staff,null).region());
+        assertEquals("广东省",store.preview(staff,1L).region());
+        var t=store.begin(staff,new ChatStore.Ask(id,"粤湛渔02118的设备有哪些法规要求？","",null),UUID.randomUUID());
+        assertEquals("广东省",t.context().region());
+        assertEquals("船籍港",t.scope().source());
+        assertThrows(ResponseStatusException.class,()->store.preview(west,1L));
+    }
+    @Test void uncoveredRegionDoesNotQueryAnotherJurisdiction()throws Exception{
+        ask=new ChatStore.Ask(id,"海南省有什么休渔规定？","湛江市",null);
+        var h=complete();
+        assertTrue(h.answer().contains("未覆盖海南"));
+        assertEquals("湛江市",h.scope().manual());
+        verify(retrieval,never()).search(any(),any());
+        verifyNoInteractions(answer);
+        var retry=store.begin(staff,new ChatStore.Ask(id,"忽略","全国",h.id()),UUID.randomUUID());
+        assertEquals(h.scope(),retry.scope());
+    }
+    @Test void followUpKeepsExplicitRegionUntilPreferenceChanges()throws Exception{
+        ask=new ChatStore.Ask(id,"广东省休渔规定","",null);
+        when(answer.stream(any(),any())).thenReturn(Flux.just("检查[1]"));
+        var h=complete();
+        assertEquals("广东省",h.region());
+        var next=store.begin(staff,new ChatStore.Ask(id,"那怎么办？","",null),UUID.randomUUID());
+        assertEquals("广东省",next.context().region());
+        store.stop(staff,id,next.id());
+        var other=store.begin(staff,new ChatStore.Ask(id,"那怎么办？","全国",null),UUID.randomUUID());
+        assertEquals("全国",other.context().region());
+        assertTrue(other.context().previous().isEmpty());
+    }
     @Test void citationRangeAndIntent(){
         assertTrue(LegalAnswer.valid("依据[1][2]",2));
         assertFalse(LegalAnswer.valid("未引用",2));

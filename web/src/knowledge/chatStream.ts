@@ -1,7 +1,8 @@
 export interface Source {title:string;region:string;revision:number;clause:string;text:string;excerpt:string;code:string;parentLocator?:string}
 export interface Boat {id:number;number:string;name:string}
 interface Facts {vessel:number;number:string;name:string;checked:string;sections:{topic:string;label:string;lines:string[]}[]}
-export interface Turn {id:number;question:string;answer:string;region:string;status:string;sources:Source[]|null;notice:string;facts?:Facts;choose?:boolean}
+export interface Scope {region:string;source:string;manual:string;warning:string}
+export interface Turn {id:number;question:string;answer:string;region:string;scope?:Scope;status:string;sources:Source[]|null;notice:string;facts?:Facts;choose?:boolean}
 
 export async function streamChat(body:object,csrf:string,signal:AbortSignal,turn:Turn,scroll:()=>void){
   const res=await fetch('/api/v1/chat/stream',{method:'POST',signal,body:JSON.stringify(body),
@@ -21,7 +22,10 @@ export async function streamChat(body:object,csrf:string,signal:AbortSignal,turn
         const event=lines.find(l=>l.startsWith('event:'))?.slice(6).trim()
         if(!event)continue
         const data=JSON.parse(lines.filter(l=>l.startsWith('data:')).map(l=>l.slice(5)).join('\n'))
-        if(event==='meta')turn.id=data.turnId
+        if(event==='meta'){
+          turn.id=data.turnId
+          if(data.scope){turn.scope=data.scope;turn.region=data.scope.region}
+        }
         if(event==='delta')turn.answer+=data.text
         if(event==='sources')turn.sources=data
         if(event==='facts')turn.facts=data

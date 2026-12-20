@@ -32,6 +32,7 @@ class ChatController {
     @PreDestroy void close(){pool.shutdownNow();}
 
     record Title(String title){}
+    @GetMapping("/region") Result region(Principal p,@RequestParam(required=false) Long vessel){return Result.ok(store.preview(p,vessel));}
     @GetMapping("/vessels") Result vessels(Principal p){return Result.ok(facts.choices(p));}
     @GetMapping("/sessions") Result list(Principal p){return Result.ok(store.sessions(p));}
     @PostMapping("/sessions") Result create(Principal p){return Result.ok(store.create(p));}
@@ -82,12 +83,13 @@ class ChatController {
     }
     private void run(Principal p,ChatStore.Turn turn,SseEmitter out,Sinks.Empty<Void> cancel){
         try{
-            send(out,"meta",Map.of("sessionId",turn.session(),"turnId",turn.id()));
+            send(out,"meta",Map.of("sessionId",turn.session(),"turnId",turn.id(),"scope",turn.scope()));
             var c=turn.context();
             long start=System.nanoTime();
             var trace=new LinkedHashMap<String,Object>();
             trace.put("context",c);
             trace.put("region",c.region());
+            trace.put("scope",turn.scope());
             trace.put("model",model);
             trace.put("startedAt",Knowledge.now());
             check(p,turn);
@@ -114,7 +116,8 @@ class ChatController {
             check(p,turn);
             // No model interpretation of an official verdict, and no current law in historical answers.
             boolean mixed=snapshot!=null&&plan.mixed()&&!plan.topics().contains(BusinessQuery.Topic.AUDIT);
-            var result=plan==null?retrieval.search(c.query(),c.region()):
+            String gap=turn.scope().warning();
+            var result=!gap.isEmpty()?null:plan==null?retrieval.search(c.query(),c.region()):
                 mixed?retrieval.search(plan.subject()+" 法规要求",c.region()):null;
             check(p,turn);
             if(snapshot!=null){
@@ -129,7 +132,8 @@ class ChatController {
                 if(!sources.isEmpty())store.evidence(turn,trace,result);
                 if(!result.warnings().isEmpty())notice="检索已降级，部分结果可能缺失。";
             }
-            if(plan!=null)notice=message+notice+(mixed?(sources.isEmpty()?"未找到适用法规依据。":"可展开下方现行法规原文核对。"):"");
+            if(!gap.isEmpty())notice=message+gap;
+            else if(plan!=null)notice=message+notice+(mixed?(sources.isEmpty()?"未找到适用法规依据。":"可展开下方现行法规原文核对。"):"");
             else if(sources.isEmpty())notice=result.warnings().contains("RETRIEVAL_UNAVAILABLE")
                 ?"检索服务暂不可用，请稍后重试。":notice+"未找到适用的有效法规依据，请核对地区或补充问题。";
             else{

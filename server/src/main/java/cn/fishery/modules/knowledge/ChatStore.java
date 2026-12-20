@@ -10,14 +10,25 @@ import static cn.fishery.modules.knowledge.Knowledge.*;
 class ChatStore {
     private final Knowledge k;
     private final BusinessFacts facts;
-    ChatStore(Knowledge k,BusinessFacts facts){this.k=k;this.facts=facts;}
+    private final ChatRegion regions;
+    ChatStore(Knowledge k,BusinessFacts facts,ChatRegion regions){this.k=k;this.facts=facts;this.regions=regions;}
 
     record Ask(long sessionId,String question,String region,Long regenerate,Long vessel){
         Ask(long sessionId,String question,String region,Long regenerate){this(sessionId,question,region,regenerate,null);}
     }
-    record Turn(long id,long session,long owner,LegalAnswer.Context context,BusinessQuery plan){}
+    record Turn(long id,long session,long owner,LegalAnswer.Context context,BusinessQuery plan,ChatRegion.Scope scope){}
     record History(long id,String question,String answer,String status,String region,Object sources,String notice,
-                   BusinessFacts.Snapshot facts,boolean choose){}
+                   BusinessFacts.Snapshot facts,boolean choose,ChatRegion.Scope scope){}
+
+    ChatRegion.Scope preview(Principal p,Long vessel){
+        long user=owner(p);
+        if(vessel!=null&&facts.choices(p).stream().noneMatch(b->b.id()==vessel))throw missing();
+        return regions.automatic(user,vessel);
+    }
+    private ChatRegion.Scope saved(com.fasterxml.jackson.databind.JsonNode trace){
+        return trace.hasNonNull("scope")?k.json.convertValue(trace.get("scope"),ChatRegion.Scope.class):
+            new ChatRegion.Scope(trace.path("region").asText("全国"),"历史记录","","");
+    }
 
     long owner(Principal p){return k.user(p,"chat").id();}
     List<Map<String,Object>> sessions(Principal p){
@@ -57,7 +68,7 @@ class ChatStore {
             }
             return new History(r.getLong(1),r.getString(2),r.getString(3),r.getString(4),
                 trace.path("region").asText("全国"),trace.path("retrieval").path("sources"),
-                notice,snapshot,trace.path("choose").asBoolean());
+                notice,snapshot,trace.path("choose").asBoolean(),saved(trace));
         },id);
     }
     @Transactional void delete(Principal p,long id){
@@ -79,26 +90,39 @@ class ChatStore {
         if(!k.rows("select id from qa_turn where session_id=? and request_key=?",id,request.toString()).isEmpty())
             throw stale();
         String q=text(ask.question,2000);
-        String region=ask.region==null||ask.region.isBlank()?"全国":text(ask.region,48);
+        ChatRegion.Scope scope;
+        var choices=facts.choices(p);
         String prior="";
         Long selected=ask.vessel,previousVessel=null;
         if(ask.regenerate!=null){
             if(last.isEmpty()||((Number)last.get(0).get("id")).longValue()!=ask.regenerate)throw stale();
             q=last.get(0).get("question").toString();
             var trace=k.parse(k.db.queryForObject("select trace from qa_turn where id=?",String.class,ask.regenerate));
-            region=trace.path("region").asText("全国");
+            scope=saved(trace);
             prior=trace.path("context").path("previous").asText("");
             if(trace.has("facts"))selected=trace.at("/facts/vessel").asLong();
         }else{
+            if(selected!=null&&choices.stream().noneMatch(b->b.id()==ask.vessel))throw missing();
+            scope=ChatRegion.resolve(q,ask.region,regions.automatic(user,selected));
             var previous=k.db.query("select trace from qa_turn where session_id=? and status='DONE' order by seq desc limit 1",
                 (r,i)->k.parse(r.getString(1)),id);
-            if(!previous.isEmpty()&&region.equals(previous.get(0).path("region").asText())){
+            if(!previous.isEmpty()&&selected==null&&!"问题指定".equals(scope.source())&&LegalAnswer.followUp(q)){
+                var old=saved(previous.get(0));
+                if(old.manual().equals(scope.manual())&&Set.of("问题指定","沿用上文").contains(old.source()))
+                    scope=new ChatRegion.Scope(old.region(),"沿用上文",old.manual(),old.warning());
+            }
+            if(!previous.isEmpty()&&scope.region().equals(previous.get(0).path("region").asText())){
                 var c=previous.get(0).path("context");
                 if(previous.get(0).has("facts"))previousVessel=previous.get(0).at("/facts/vessel").asLong();
                 if(Set.of("LAW","PROCESS").contains(c.path("intent").asText()))prior=c.path("query").asText("");
             }
         }
-        var plan=BusinessQuery.plan(q,selected,previousVessel,facts.choices(p));
+        var plan=BusinessQuery.plan(q,selected,previousVessel,choices);
+        // Explicit ship numbers can override the picker. Use only a resolved authorized ship.
+        if(ask.regenerate==null&&plan!=null&&plan.vessel()>0&&plan.message().isEmpty()
+            &&scope.manual().isEmpty()&&!"问题指定".equals(scope.source())&&!"沿用上文".equals(scope.source()))
+            scope=regions.automatic(user,plan.vessel());
+        String region=scope.region();
         var context=plan==null?LegalAnswer.context(q,prior,region):
             new LegalAnswer.Context(q,"",region,plan.mixed()?"MIXED":"BUSINESS",plan.subject());
         if(seq==1)k.db.update("update qa_session set title=? where id=? and title='新会话'",
@@ -106,8 +130,8 @@ class ChatStore {
         k.db.update("update qa_session set version=version+1 where id=?",id);
         k.db.update("""
             insert into qa_turn(session_id,seq,question,trace,status,request_key) values(?,?,?,?,'RUNNING',?)
-            """,id,seq,q,k.encode(Map.of("region",region,"context",context)),request.toString());
-        return new Turn(k.id(),id,user,context,plan);
+            """,id,seq,q,k.encode(Map.of("region",region,"context",context,"scope",scope)),request.toString());
+        return new Turn(k.id(),id,user,context,plan,scope);
     }
 
     boolean running(long turn){

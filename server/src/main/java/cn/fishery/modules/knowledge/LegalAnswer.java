@@ -17,9 +17,11 @@ class LegalAnswer {
     LegalAnswer(ObjectProvider<ChatClient> clients){this.clients=clients;}
 
     record Context(String question,String previous,String region,String intent,String query){}
+    static boolean followUp(String question){
+        return question.matches("(?s)^(那|还|它|该|上述|上面|前面|这个|这些|如果|具体|如何办理|怎么办|为什么|需要什么).*");
+    }
     static Context context(String question,String previous,String region){
-        boolean follow=question.matches("(?s)^(那|还|它|该|上述|前面|这个|这些|如果|具体|如何办理|怎么办|为什么|需要什么).*");
-        String prior=follow?previous:"";
+        String prior=followUp(question)?previous:"";
         String query=prior.isBlank()?question:prior+"\n追问："+question;
         if(query.length()>2000){query=question;prior="";}
         boolean business=query.matches("(?s).*(我船|我的船|这艘|哪艘|它上次|我的证|我的航次|我的违规|我上次|本船|上次审核|渔[0-9]{3,}).*");

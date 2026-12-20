@@ -34,6 +34,9 @@ record BusinessQuery(long vessel,List<Topic> topics,boolean mixed,String message
         boolean law=LAW.matcher(q).find();
         boolean follow=previous!=null&&q.matches("(?s)^(那|还|它|该船|这艘|上次|为什么|有多少|现在|再查).*");
         boolean explicit=NUMBER.matcher(q).find()||POINTER.matcher(q).find()||!matches.isEmpty();
+        // A selected vessel may supply geography for a general legal question.
+        if(!explicit&&!follow&&selected!=null&&(law||q.matches("(?s).*(办理|申请|流程|手续|材料|需要哪些|需要什么|能否|是否允许).*"))
+            &&!q.matches("(?s).*(查询|查一下|我的|预检|到期|过期|审核|违规记录).*"))return null;
         if(!explicit&&!follow&&selected==null&&(topics.isEmpty()||law||!q.matches("(?s).*(查询|查一下|上次|过期|到期|临期|剩余|几分|多少分|预检|我的|待办|现有).*")))return null;
         if(topics.isEmpty())topics=List.of(Topic.PROFILE);
         if(topics.contains(Topic.AUDIT))topics=List.of(Topic.AUDIT);

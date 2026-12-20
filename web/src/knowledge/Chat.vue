@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import {ref,computed,nextTick,onMounted,onBeforeUnmount} from 'vue'
+import {ref,computed,nextTick,onMounted,onBeforeUnmount,watch} from 'vue'
 import {ElButton,ElInput,ElMessage,ElMessageBox,ElIcon,ElSelect,ElOption} from 'element-plus'
-import {Plus,Search,Position,Edit,Delete,Reading,CopyDocument,Refresh} from '@element-plus/icons-vue'
+import {Plus,Search,Position,Edit,Delete,Reading,CopyDocument,Refresh,Location} from '@element-plus/icons-vue'
 import MarkdownIt from 'markdown-it'
 import {useSession} from '../session'
-import {streamChat,type Turn,type Boat} from './chatStream'
+import {streamChat,type Turn,type Boat,type Scope} from './chatStream'
 
 interface Session {id:number;title:string}
 const auth=useSession(),base='/chat/sessions'
@@ -15,7 +15,21 @@ async function choices(){
   boats.value=await auth.api<Boat[]>('/chat/vessels')
   if(!boats.value.some(b=>b.id===vessel.value))vessel.value=undefined
 }
-const search=ref(''),draft=ref(''),region=ref('湛江市'),busy=ref(false),loading=ref(false)
+const search=ref(''),draft=ref(''),region=ref('auto'),busy=ref(false),loading=ref(false)
+const automatic=ref<Scope>()
+watch(vessel,async(id,_,cleanup)=>{
+  let current=true
+  cleanup(()=>{current=false})
+  automatic.value=undefined
+  try{
+    const scope=await auth.api<Scope>('/chat/region'+(id?'?vessel='+id:''))
+    if(current)automatic.value=scope
+  }catch(e){if(current)report(e)}
+},{immediate:true})
+const manual=computed(()=>region.value==='auto'?'':region.value)
+function coverage(area:string){
+  return area==='湛江市'?'湛江市、广东省及全国':area==='广东省'?'广东省及全国':area
+}
 function official(locator?:string){
   try{
     const url=new URL(JSON.parse(locator||'{}').source)
@@ -40,7 +54,7 @@ async function open(id:number){
     current.value=id
     vessel.value=undefined
     draft.value=''
-    region.value=last.value?.region||'湛江市'
+    region.value=last.value?.scope?.manual||'auto'
     await choices()
     scroll()
   }catch(e){report(e)}finally{loading.value=false}
@@ -70,12 +84,12 @@ async function send(again?:Turn){
   try{
     if(!current.value)current.value=await auth.api<number>(base,{})
     const csrf=await auth.api<{token:string}>('/csrf')
-    const area=again?.region||region.value.trim()||'全国'
+    const area=again?.region||manual.value||automatic.value?.region||'识别中'
     turns.value.push({id:0,question,answer:'',region:area,status:'RUNNING',sources:[],notice:''})
     if(!again)draft.value=''
     scroll()
     pending=last.value!
-    await streamChat({sessionId:current.value,question,region:area,regenerate:again?.id,vessel:again?undefined:vessel.value},csrf.token,controller.signal,pending,scroll)
+    await streamChat({sessionId:current.value,question,region:manual.value,regenerate:again?.id,vessel:again?undefined:vessel.value},csrf.token,controller.signal,pending,scroll)
     vessel.value=undefined
     if(last.value?.choose)await choices()
   }catch(e){
@@ -144,7 +158,7 @@ onBeforeUnmount(()=>{disposed=true;if(busy.value&&last.value?.id)void stop();con
       </div>
       <article v-for="(t,i) in turns" :key="i">
         <div class="question">{{t.question}}</div>
-        <small>法规助手 · {{t.region}}</small>
+        <small>法规助手 · {{t.scope?.warning?t.region+'（未覆盖）':coverage(t.region)}}{{t.scope?.source?' · '+t.scope.source:''}}</small>
         <div v-if="t.answer" class="markdown" v-html="md.render(t.answer)"></div>
         <p v-if="t.status!=='DONE'" class="notice">{{t.status==='RUNNING'?'正在检索与核验…':t.status==='STOPPED'?'已停止 · 回答未完成':'生成失败 · 回答未完成'}}</p>
         <p v-if="t.notice" class="notice">{{t.notice}}</p>
@@ -175,19 +189,20 @@ onBeforeUnmount(()=>{disposed=true;if(busy.value&&last.value?.id)void stop();con
       <ElInput v-model="draft" type="textarea" :rows="3" resize="none" maxlength="2000" show-word-limit :disabled="locked||running"
         placeholder="输入法规或船舶问题，Enter 发送，Shift + Enter 换行" @keydown.enter.exact="enter"/>
       <div class="tools">
-        <span>适用地区</span>
-        <ElSelect v-model="region" aria-label="适用地区" filterable allow-create default-first-option :disabled="locked||running">
+        <ElSelect v-model="region" class="area" aria-label="适用地区" :disabled="locked||running">
+          <template #prefix><ElIcon><Location/></ElIcon></template>
+          <ElOption value="auto" :label="automatic?'自动 · '+automatic.region:'自动识别'"/>
           <ElOption value="湛江市" label="湛江市（含省、全国）"/>
           <ElOption value="广东省" label="广东省（含全国）"/>
           <ElOption value="全国"/>
         </ElSelect>
-        <ElSelect v-if="boats.length" v-model="vessel" clearable filterable aria-label="选择船舶" placeholder="选择船舶（可选）" :disabled="locked||running" @visible-change="v=>{if(v)choices().catch(report)}">
+        <ElSelect v-if="boats.length" v-model="vessel" clearable filterable aria-label="选择船舶" placeholder="关联渔船（可选）" :disabled="locked||running" @visible-change="v=>{if(v)choices().catch(report)}">
           <ElOption v-for="b in boats" :key="b.id" :value="b.id" :label="b.number+' · '+b.name"/>
         </ElSelect>
         <ElButton v-if="running" :disabled="!last?.id||loading" :loading="stopping" @click="stop">停止生成</ElButton>
         <ElButton v-else type="primary" :icon="Position" :disabled="locked||!draft.trim()" @click="send()">发送</ElButton>
       </div>
-      <small>业务查询只读，请勿输入个人信息。预检与法规咨询不能替代审批。</small>
+      <small>{{manual?'手动选择':automatic?.source||'自动识别'}} · {{coverage(manual||automatic?.region||'识别中')}}。优先按问题中指定的地区查询。业务查询只读，请勿输入个人信息。预检与法规咨询不能替代审批。</small>
     </div>
   </section>
 </div>
@@ -224,6 +239,7 @@ summary{cursor:pointer;color:#155eae}
 .pick .el-button{margin:0}
 .tools .el-input{width:140px}
 .tools .el-select{width:220px}
+.tools .area{width:190px}
 .tools .el-button{margin-left:auto}
 .facts{border-left:3px solid #168279;background:#f3f9f9;padding:12px 16px;margin:10px 0;color:#173750}
 .facts small{display:block}
