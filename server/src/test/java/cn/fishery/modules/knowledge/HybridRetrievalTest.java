@@ -22,6 +22,23 @@ class HybridRetrievalTest extends RetrievalFixture {
     @MockitoBean EmbeddingModel model;
     @MockitoBean Reranker reranker;
 
+    @Test void departureChecklistFindsDutiesOutsideOriginalTopHitsWithoutChangingEvaluation(){
+        String q="渔船出海需要办理哪些证件？";
+        var lease=new Hit(901,clause(901,"全国","光船租赁登记应提交证书"),.9);
+        var check=new Hit(902,clause(902,"湛江市","出航前检查相关证件携带齐全"),.8);
+        var carry=new Hit(903,clause(903,"全国","国籍证书必须随船携带"),.7);
+        var issue=new Hit(904,clause(904,"湛江市","按规定办理登记证书，并确保证件齐全、有效。"),.8);
+        var other=new Hit(905,clause(905,"其他市","出航前核对证件"),.9);
+        when(index.dense(any(),any())).thenReturn(List.of(lease));
+        when(index.sparse(any(),any())).thenReturn(List.of(other,issue,check,carry));
+        when(index.sparse(any(),eq(q))).thenReturn(List.of(lease));
+        when(reranker.rank(any(),any(),anyInt())).thenThrow(new IllegalStateException());
+        assertEquals(Set.of(902L,903L,904L),retrieval.search(q,"湛江市").sources().stream()
+            .map(Source::doc).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(901,retrieval.search(q,"湛江市",new HashMap<>(),(day,docs)->{}).sources().get(0).doc());
+        assertEquals(901,retrieval.search("渔船出海前办理光船租赁登记需要哪些证件？","湛江市").sources().get(0).doc());
+    }
+
     @Test void zhanjiangIncludesProvinceWithoutExposingCityToOtherScopes(){
         var national=new Hit(901,clause(901,"全国","全国条款"),.8);
         var province=new Hit(902,clause(902,"广东省","省级条款"),.7);

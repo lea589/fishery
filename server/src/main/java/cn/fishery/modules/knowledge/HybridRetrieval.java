@@ -101,16 +101,24 @@ class HybridRetrieval implements DocumentRetriever {
             dense=route("DENSE",()->index.dense(docs,embeddings.getObject().embed(q)),hits,warnings,times);
             bm25=route("BM25",()->index.sparse(docs,q),hits,warnings,times);
             if(warnings.size()==2)warnings.add("RETRIEVAL_UNAVAILABLE");
+            // Online checklists need both pre-departure obligations and carriage rules.
+            // Keep the four evaluation routes on their original, unexpanded queries.
+            boolean checklist=evaluated==null && departureChecklist(q);
+            if(checklist){
+                route("DEPARTURE",()->index.sparse(docs,"出航前 证件携带齐全 出海报备 渔船证件"),hits,warnings,times);
+                route("CARRIAGE",()->index.sparse(docs,"渔业船舶 证书 必须随船携带 渔业捕捞许可证"),hits,warnings,times);
+            }
             hits.values().removeIf(hit->!docs.contains(hit.doc()));
             var candidates=read(hits,region);
             if(candidates.size()!=hits.size())warnings.add("STALE_HITS");
             fused=fuse(dense,bm25,candidates.keySet());
-            if(!fused.isEmpty()){
+            var focused=checklist?departureEvidence(candidates):List.<Source>of();
+            var input=focused.isEmpty()?fused.stream().map(r->candidates.get(r.child)).toList():focused;
+            if(!input.isEmpty()){
                 guard.accept(date,docs);
                 // A failed route invalidates both hybrid experiments. Online chat still uses fallback.
                 if(evaluated==null||warnings.isEmpty()){
                     long before=System.nanoTime();
-                    var input=fused.stream().map(r->candidates.get(r.child)).toList();
                     try{
                         var matches=rerankers.getObject().rank(q,input.stream().map(Source::excerpt).toList(),TOP);
                         var ranked=new ArrayList<Rank>();
@@ -127,9 +135,9 @@ class HybridRetrieval implements DocumentRetriever {
                     if(s.equals(current.get(id)))evaluated.put(id,s);
                 });
                 var unique=new LinkedHashMap<Long,Source>();
-                for(var rank:(reranked.isEmpty()?fused:reranked).stream().limit(TOP).toList()){
-                    var s=candidates.get(rank.child);
-                    if(s.equals(current.get(rank.child)))unique.putIfAbsent(s.parent,s);
+                var ordered=reranked.isEmpty()?input:reranked.stream().map(r->candidates.get(r.child)).toList();
+                for(var s:ordered.stream().limit(TOP).toList()){
+                    if(s.equals(current.get(s.child)))unique.putIfAbsent(s.parent,s);
                     else if(!warnings.contains("STALE_HITS"))warnings.add("STALE_HITS");
                 }
                 sources=List.copyOf(unique.values());
@@ -138,6 +146,26 @@ class HybridRetrieval implements DocumentRetriever {
         times.put("TOTAL",elapsed(start));
         return new Result(date,region,docs,index.collection(),embedding,reranker,dense,bm25,fused,reranked,
             sources,List.copyOf(warnings),Map.copyOf(times));
+    }
+
+    private static boolean departureChecklist(String q){
+        return q.matches("(?s).*(出海|出港|出航|离港).*")
+            && q.matches("(?s).*(证件|证照|哪些证|什么证|哪几种证).*")
+            && !q.matches("(?s).*(租赁|注销|变更|补办|换发|船员|处罚|罚款).*");
+    }
+
+    private static List<Source> departureEvidence(Map<Long,Source> candidates){
+        var selected=new LinkedHashMap<Long,Source>();
+        var ordered=candidates.values().stream().sorted(Comparator.comparingLong(Source::child)).toList();
+        // Use validated excerpts only. A definition alone cannot establish a duty.
+        for(String pattern:List.of("办理.{0,100}证书.{0,60}证件齐全","出航前.{0,100}证件",
+                "(证书|许可证).{0,20}随船携带")){
+            var rule=java.util.regex.Pattern.compile(pattern);
+            for(var s:ordered)if(rule.matcher(s.excerpt).find())selected.putIfAbsent(s.parent,s);
+        }
+        if(!selected.isEmpty())for(var s:ordered)
+            if(s.excerpt.contains("渔船证件，是指"))selected.putIfAbsent(s.parent,s);
+        return selected.values().stream().limit(FUSED_LIMIT).toList();
     }
 
     private static long elapsed(long start){return (System.nanoTime()-start)/1_000_000;}
