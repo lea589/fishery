@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 @Service
 class HybridRetrieval implements DocumentRetriever {
     static final int RRF_K=60,FUSED_LIMIT=10,TOP=5;
+    static final int ONLINE_DEPTH=40,ONLINE_PARENTS=30,CONSENSUS_LIMIT=3;
     record Rank(long child,int position,double score){}
     record Source(long doc,String code,int revision,String title,String region,String clause,
                   long child,long parent,String excerpt,String text,String childLocator,String parentLocator){}
@@ -98,29 +99,27 @@ class HybridRetrieval implements DocumentRetriever {
         List<Source> sources=List.of();
         if(!docs.isEmpty()){
             var hits=new HashMap<Long,Hit>();
-            dense=route("DENSE",()->index.dense(docs,embeddings.getObject().embed(q)),hits,warnings,times);
-            bm25=route("BM25",()->index.sparse(docs,q),hits,warnings,times);
+            boolean online=evaluated==null;
+            dense=route("DENSE",()->{
+                var vector=embeddings.getObject().embed(q);
+                return online?index.dense(docs,vector,ONLINE_DEPTH):index.dense(docs,vector);
+            },hits,warnings,times);
+            bm25=route("BM25",()->online?index.sparse(docs,q,ONLINE_DEPTH):index.sparse(docs,q),hits,warnings,times);
             if(warnings.size()==2)warnings.add("RETRIEVAL_UNAVAILABLE");
-            // Online checklists need both pre-departure obligations and carriage rules.
-            // Keep the four evaluation routes on their original, unexpanded queries.
-            boolean checklist=evaluated==null && departureChecklist(q);
-            if(checklist){
-                route("DEPARTURE",()->index.sparse(docs,"出航前 证件携带齐全 出海报备 渔船证件"),hits,warnings,times);
-                route("CARRIAGE",()->index.sparse(docs,"渔业船舶 证书 必须随船携带 渔业捕捞许可证"),hits,warnings,times);
-            }
             hits.values().removeIf(hit->!docs.contains(hit.doc()));
             var candidates=read(hits,region);
             if(candidates.size()!=hits.size())warnings.add("STALE_HITS");
-            fused=fuse(dense,bm25,candidates.keySet());
-            var focused=checklist?departureEvidence(candidates):List.<Source>of();
-            var input=focused.isEmpty()?fused.stream().map(r->candidates.get(r.child)).toList():focused;
-            if(!input.isEmpty()){
+            // Keep the original child-level experiment reproducible.
+            fused=online?fuseParents(dense,bm25,candidates):fuse(dense,bm25,candidates.keySet());
+            if(!fused.isEmpty()){
                 guard.accept(date,docs);
                 // A failed route invalidates both hybrid experiments. Online chat still uses fallback.
                 if(evaluated==null||warnings.isEmpty()){
                     long before=System.nanoTime();
+                    var input=fused.stream().map(r->candidates.get(r.child)).toList();
                     try{
-                        var matches=rerankers.getObject().rank(q,input.stream().map(Source::excerpt).toList(),TOP);
+                        var texts=input.stream().map(s->online?context(s):s.excerpt).toList();
+                        var matches=rerankers.getObject().rank(q,texts,TOP);
                         var ranked=new ArrayList<Rank>();
                         for(var m:matches)
                             ranked.add(new Rank(input.get(m.index()).child,ranked.size()+1,m.relevance_score()));
@@ -135,10 +134,12 @@ class HybridRetrieval implements DocumentRetriever {
                     if(s.equals(current.get(id)))evaluated.put(id,s);
                 });
                 var unique=new LinkedHashMap<Long,Source>();
-                var ordered=reranked.isEmpty()?input:reranked.stream().map(r->candidates.get(r.child)).toList();
-                for(var s:ordered.stream().limit(TOP).toList()){
-                    if(s.equals(current.get(s.child)))unique.putIfAbsent(s.parent,s);
+                var order=online?combine(fused,reranked):(reranked.isEmpty()?fused:reranked).stream().limit(TOP).toList();
+                for(var rank:order){
+                    var s=candidates.get(rank.child);
+                    if(s.equals(current.get(rank.child)))unique.putIfAbsent(s.parent,s);
                     else if(!warnings.contains("STALE_HITS"))warnings.add("STALE_HITS");
+                    if(unique.size()==TOP)break;
                 }
                 sources=List.copyOf(unique.values());
             }
@@ -148,27 +149,56 @@ class HybridRetrieval implements DocumentRetriever {
             sources,List.copyOf(warnings),Map.copyOf(times));
     }
 
-    private static boolean departureChecklist(String q){
-        return q.matches("(?s).*(出海|出港|出航|离港).*")
-            && q.matches("(?s).*(证件|证照|哪些证|什么证|哪几种证).*")
-            && !q.matches("(?s).*(租赁|注销|变更|补办|换发|船员|处罚|罚款).*");
-    }
-
-    private static List<Source> departureEvidence(Map<Long,Source> candidates){
-        var selected=new LinkedHashMap<Long,Source>();
-        var ordered=candidates.values().stream().sorted(Comparator.comparingLong(Source::child)).toList();
-        // Use validated excerpts only. A definition alone cannot establish a duty.
-        for(String pattern:List.of("办理.{0,100}证书.{0,60}证件齐全","出航前.{0,100}证件",
-                "(证书|许可证).{0,20}随船携带")){
-            var rule=java.util.regex.Pattern.compile(pattern);
-            for(var s:ordered)if(rule.matcher(s.excerpt).find())selected.putIfAbsent(s.parent,s);
-        }
-        if(!selected.isEmpty())for(var s:ordered)
-            if(s.excerpt.contains("渔船证件，是指"))selected.putIfAbsent(s.parent,s);
-        return selected.values().stream().limit(FUSED_LIMIT).toList();
-    }
-
     private static long elapsed(long start){return (System.nanoTime()-start)/1_000_000;}
+
+    // One vote per route and parent, even when the routes hit different paragraphs.
+    static List<Rank> fuseParents(List<Rank> dense,List<Rank> bm25,Map<Long,Source> candidates){
+        var scores=new HashMap<Long,Double>();
+        var best=new HashMap<Long,Rank>();
+        for(var route:List.of(dense,bm25)){
+            var seen=new HashSet<Long>();
+            for(var rank:route){
+                var source=candidates.get(rank.child);
+                if(source==null||!seen.add(source.parent))continue;
+                scores.merge(source.parent,1.0/(RRF_K+rank.position),Double::sum);
+                best.merge(source.parent,rank,(a,b)->a.position<=b.position?a:b);
+            }
+        }
+        var result=new ArrayList<Rank>();
+        scores.entrySet().stream().sorted(Map.Entry.<Long,Double>comparingByValue().reversed()
+            .thenComparing(Map.Entry.comparingByKey())).limit(ONLINE_PARENTS)
+            .forEach(e->result.add(new Rank(best.get(e.getKey()).child,result.size()+1,e.getValue())));
+        return List.copyOf(result);
+    }
+
+    private String context(Source s){
+        // Use the validated offset: identical wording may occur in several paragraphs.
+        int limit=1600;
+        int hit=k.parse(s.childLocator).path("start").asInt();
+        int start=Math.max(0,Math.min(hit-Math.max(0,(limit-s.excerpt.length())/2),s.text.length()-limit));
+        int end=Math.min(s.text.length(),start+limit);
+        if(start>0&&Character.isLowSurrogate(s.text.charAt(start)))start--;
+        if(end<s.text.length()&&Character.isLowSurrogate(s.text.charAt(end)))end++;
+        return s.title+" "+s.clause+"\n"+s.text.substring(start,end);
+    }
+
+    // With one vote per route, a single route cannot exceed 1/(K+1).
+    // Keep the rerank leader even when only semantic or keyword search found it.
+    static List<Rank> combine(List<Rank> fused,List<Rank> reranked){
+        if(reranked.isEmpty())return fused;
+        var order=new LinkedHashMap<Long,Rank>();
+        var shared=fused.stream().filter(r->r.score>1.0/(RRF_K+1)).toList();
+        order.put(reranked.get(0).child,reranked.get(0));
+        shared.stream().limit(CONSENSUS_LIMIT).forEach(r->order.putIfAbsent(r.child,r));
+        var supported=shared.stream().map(Rank::child).collect(Collectors.toSet());
+        for(var r:reranked)if(supported.contains(r.child))order.putIfAbsent(r.child,r);
+        // When routes disagree or one is down, avoid starving the answer of evidence.
+        if(shared.size()<CONSENSUS_LIMIT){
+            for(var r:reranked)order.putIfAbsent(r.child,r);
+            for(var r:fused)order.putIfAbsent(r.child,r);
+        }
+        return List.copyOf(order.values());
+    }
 
     private static List<Rank> route(String name,Supplier<List<Hit>> search,Map<Long,Hit> hits,
                                     List<String> warnings,Map<String,Long> times){

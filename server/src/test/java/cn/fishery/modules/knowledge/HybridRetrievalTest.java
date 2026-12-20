@@ -22,21 +22,35 @@ class HybridRetrievalTest extends RetrievalFixture {
     @MockitoBean EmbeddingModel model;
     @MockitoBean Reranker reranker;
 
-    @Test void departureChecklistFindsDutiesOutsideOriginalTopHitsWithoutChangingEvaluation(){
-        String q="渔船出海需要办理哪些证件？";
-        var lease=new Hit(901,clause(901,"全国","光船租赁登记应提交证书"),.9);
-        var check=new Hit(902,clause(902,"湛江市","出航前检查相关证件携带齐全"),.8);
-        var carry=new Hit(903,clause(903,"全国","国籍证书必须随船携带"),.7);
-        var issue=new Hit(904,clause(904,"湛江市","按规定办理登记证书，并确保证件齐全、有效。"),.8);
-        var other=new Hit(905,clause(905,"其他市","出航前核对证件"),.9);
-        when(index.dense(any(),any())).thenReturn(List.of(lease));
-        when(index.sparse(any(),any())).thenReturn(List.of(other,issue,check,carry));
-        when(index.sparse(any(),eq(q))).thenReturn(List.of(lease));
-        when(reranker.rank(any(),any(),anyInt())).thenThrow(new IllegalStateException());
-        assertEquals(Set.of(902L,903L,904L),retrieval.search(q,"湛江市").sources().stream()
-            .map(Source::doc).collect(java.util.stream.Collectors.toSet()));
-        assertEquals(901,retrieval.search(q,"湛江市",new HashMap<>(),(day,docs)->{}).sources().get(0).doc());
-        assertEquals(901,retrieval.search("渔船出海前办理光船租赁登记需要哪些证件？","湛江市").sources().get(0).doc());
+    @Test void keepJointLeadersAndDoNotPadWithSingleRouteTails(){
+        var fused=List.of(new Rank(1,1,.032),new Rank(2,2,.031),new Rank(3,3,.030),
+            new Rank(4,4,.025),new Rank(5,5,1d/61),new Rank(6,6,.014));
+        var reranked=List.of(new Rank(3,1,.98),new Rank(5,2,.88),new Rank(4,3,.78),new Rank(6,4,.65));
+        assertEquals(List.of(3L,1L,2L,4L),HybridRetrieval.combine(fused,reranked).stream().map(Rank::child).toList());
+        assertEquals(fused,HybridRetrieval.combine(fused,List.of()));
+        assertEquals(5,HybridRetrieval.combine(fused,List.of(new Rank(5,1,.95))).get(0).child());
+    }
+
+    @Test void onlineKeepsCrossRouteEvidenceEvenWhenDifferentChildrenMatch(){
+        clause(901,"全国","应急演练分两步，先报警再集合。");
+        var a=new Hit(901,child(901,2,"先报警",8),.9);
+        var b=new Hit(901,child(901,3,"再集合",11),.9);
+        var others=IntStream.range(902,914).mapToObj(i->new Hit(i,clause(i,"全国","模拟"+i),.5)).toList();
+        var dense=new ArrayList<>(others);
+        dense.add(1,a);
+        when(index.dense(any(),any(),eq(40))).thenReturn(dense);
+        when(index.sparse(any(),any(),eq(40))).thenReturn(List.of(b));
+        when(reranker.rank(any(),any(),anyInt())).thenAnswer(call->{
+            List<String> docs=call.getArgument(1);
+            assertEquals(13,docs.size());
+            assertTrue(docs.get(0).contains("模拟规则"));
+            assertTrue(docs.get(0).contains("先报警再集合"));
+            return IntStream.rangeClosed(1,5).mapToObj(i->new Reranker.Match(i,.9)).toList();
+        });
+        var result=retrieval.search(question,"全国");
+        assertEquals(5,result.sources().size());
+        assertTrue(result.sources().stream().anyMatch(s->s.doc()==901));
+        assertEquals(5,result.sources().stream().map(Source::parent).distinct().count());
     }
 
     @Test void zhanjiangIncludesProvinceWithoutExposingCityToOtherScopes(){
@@ -47,8 +61,8 @@ class HybridRetrievalTest extends RetrievalFixture {
         assertEquals(List.of(901L),retrieval.versions(today,"全国"));
         assertEquals(List.of(901L,902L),retrieval.versions(today,"广东"));
         var ids=List.of(901L,902L,903L);
-        when(index.dense(eq(ids),any())).thenReturn(List.of(national,province,city));
-        when(index.sparse(ids,question)).thenReturn(List.of());
+        when(index.dense(eq(ids),any(),eq(40))).thenReturn(List.of(national,province,city));
+        when(index.sparse(ids,question,40)).thenReturn(List.of());
         when(reranker.rank(any(),any(),eq(5))).thenThrow(new IllegalStateException());
         assertEquals(ids,retrieval.search(question,"湛江").sources().stream().map(Source::doc).toList());
     }
@@ -58,7 +72,7 @@ class HybridRetrievalTest extends RetrievalFixture {
         assertThrows(IllegalArgumentException.class,()->retrieval.search("测".repeat(2001),null));
         assertTrue(retrieval.search(question,null).sources().isEmpty());
         verifyNoInteractions(model,reranker);
-        verify(index,never()).sparse(any(),any());
+        verify(index,never()).sparse(any(),any(),eq(40));
     }
 
     @Test void scopeAndRerankCutover(){
@@ -74,9 +88,9 @@ class HybridRetrievalTest extends RetrievalFixture {
         db.update("update doc_version set status='DISABLED' where id=906");
         db.update("update ingest_job set status='FAILED' where doc_id=907");
         var ids=List.of(901L,902L);
-        when(index.dense(eq(ids),any())).thenReturn(List.of(a,b));
-        when(index.sparse(ids,question)).thenReturn(List.of(b,a));
-        when(reranker.rank(question,List.of("条款甲","条款乙"),5)).thenAnswer(call->{
+        when(index.dense(eq(ids),any(),eq(40))).thenReturn(List.of(a,b));
+        when(index.sparse(ids,question,40)).thenReturn(List.of(b,a));
+        when(reranker.rank(question,List.of("模拟规则 第一条\n条款甲","模拟规则 第一条\n条款乙"),5)).thenAnswer(call->{
             db.update("update doc_version set status='DISABLED' where id=902");
             return List.of(new Reranker.Match(1,.95),new Reranker.Match(0,.6));
         });
@@ -94,7 +108,7 @@ class HybridRetrievalTest extends RetrievalFixture {
         var a=new Hit(901,clause(901,"全国","检查救生衣"),3);
         var b=new Hit(901,child(901,2,"救生衣",2),2);
         when(model.embed(question)).thenThrow(new IllegalStateException());
-        when(index.sparse(List.of(901L),question)).thenReturn(List.of(a,a,b));
+        when(index.sparse(List.of(901L),question,40)).thenReturn(List.of(a,a,b));
         when(reranker.rank(any(),any(),anyInt())).thenThrow(new IllegalStateException());
         var result=retrieval.search(question,null);
         assertEquals(List.of("DENSE_UNAVAILABLE","RERANK_UNAVAILABLE"),result.warnings());
@@ -108,8 +122,8 @@ class HybridRetrievalTest extends RetrievalFixture {
 
     @Test void bothRoutesOffline(){
         clause(901,"全国","条款");
-        when(index.dense(any(),any())).thenThrow(new IllegalStateException());
-        when(index.sparse(any(),any())).thenThrow(new IllegalStateException());
+        when(index.dense(any(),any(),eq(40))).thenThrow(new IllegalStateException());
+        when(index.sparse(any(),any(),eq(40))).thenThrow(new IllegalStateException());
         var result=retrieval.search(question,null);
         assertTrue(result.sources().isEmpty());
         assertTrue(result.warnings().contains("RETRIEVAL_UNAVAILABLE"));
@@ -119,21 +133,21 @@ class HybridRetrievalTest extends RetrievalFixture {
     @Test void staleTextIsNeverSentToReranker(){
         clause(901,"全国","条款");
         var wrong=new Hit(901,new LegalIndex.Piece(9011,9010,"历史内容"),.8);
-        when(index.dense(any(),any())).thenReturn(List.of(wrong));
-        when(index.sparse(any(),any())).thenThrow(new IllegalStateException());
+        when(index.dense(any(),any(),eq(40))).thenReturn(List.of(wrong));
+        when(index.sparse(any(),any(),eq(40))).thenThrow(new IllegalStateException());
         var result=retrieval.search(question,null);
         assertEquals(List.of("BM25_UNAVAILABLE","STALE_HITS"),result.warnings());
         assertTrue(result.sources().isEmpty());
         verifyNoInteractions(reranker);
     }
 
-    @Test void topTenThenFiveWithoutRerank(){
+    @Test void onlineRetainsMoreThanTenParentsWithoutRerank(){
         var hits=IntStream.range(901,913).mapToObj(i->new Hit(i,clause(i,"全国","模拟"+i),.5)).toList();
-        when(index.dense(any(),any())).thenReturn(hits);
-        when(index.sparse(any(),any())).thenThrow(new IllegalStateException());
+        when(index.dense(any(),any(),eq(40))).thenReturn(hits);
+        when(index.sparse(any(),any(),eq(40))).thenThrow(new IllegalStateException());
         when(reranker.rank(any(),any(),anyInt())).thenThrow(new IllegalStateException());
         var result=retrieval.search(question,null);
-        assertEquals(10,result.fused().size());
+        assertEquals(12,result.fused().size());
         assertEquals(new Rank(9101,10,1d/70),result.fused().get(9));
         assertEquals(5,result.sources().size());
     }

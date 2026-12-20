@@ -19,22 +19,28 @@ class LegalIndex {
     record Hit(long doc,Piece piece,double score){}
 
     List<Hit> dense(List<Long> docs,float[] vector){
+        return dense(docs,vector,SEARCH_DEPTH);
+    }
+    List<Hit> dense(List<Long> docs,float[] vector,int depth){
         if(vector.length!=1024)throw new IllegalArgumentException("Invalid dimension");
         double norm=0;
         for(float v:vector)norm+=v*(double)v;
         if(!Double.isFinite(norm)||norm==0)throw new IllegalArgumentException("Invalid vector");
-        return search(docs,"dense",new FloatVec(vector));
+        return search(docs,"dense",new FloatVec(vector),depth);
     }
     List<Hit> sparse(List<Long> docs,String question){
+        return sparse(docs,question,SEARCH_DEPTH);
+    }
+    List<Hit> sparse(List<Long> docs,String question,int depth){
         if(!java.nio.charset.StandardCharsets.UTF_8.equals(java.nio.charset.Charset.defaultCharset()))
             throw new IllegalStateException("UTF-8 required");
-        return search(docs,"sparse",new EmbeddedText(question));
+        return search(docs,"sparse",new EmbeddedText(question),depth);
     }
-    private List<Hit> search(List<Long> docs,String field,BaseVector vector){
+    private List<Hit> search(List<Long> docs,String field,BaseVector vector,int depth){
         if(docs.isEmpty())return List.of();
         var matches=clients.getObject().search(SearchReq.builder().collectionName(name).annsField(field)
             .filter("doc_id in "+docs).data(List.of(vector)).consistencyLevel(ConsistencyLevel.STRONG)
-            .outputFields(List.of("doc_id","parent_id","content")).topK(SEARCH_DEPTH).build()).getSearchResults();
+            .outputFields(List.of("doc_id","parent_id","content")).topK(depth).build()).getSearchResults();
         if(matches.size()!=1)throw new IllegalStateException("Invalid result count");
         return matches.get(0).stream().map(m->{
             var fields=m.getEntity();
